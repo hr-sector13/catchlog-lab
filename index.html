@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0A1720">
 <title>CATCHLOG</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
 /* ================================================================
-   CATCHLOG デザイン (stage6e) — WEB版 TIDEREAD そのもののデザイン言語へ
+   CATCHLOG デザイン (stage6f) — WEB版 TIDEREAD そのもののデザイン言語へ
    stage6d は配色の文法だけの翻訳だった。今回は骨格と部品の言語まで
    TIDEREAD 本番 (ローカル正本 tideread-port-final) の実物に倣う:
    - ブランド帯: 小さな見出し (明朝・淡青・字間広) + 太い名前 + 波線
@@ -24,41 +27,59 @@
    機能・計算・DOM対応は不変。stage6b の押し感 (120/110ms ease-out,
    :active の沈み色 + opacity) と読み込みの細工、stage6c の崩れ修正
    (カレンダーの塊・日記見出し1行・セル内 CWM 1桁) はそのまま維持する。
+   stage6f: 流用元を本番正本 tideread-port-v11 (β版 1.1 とバイト一致) で
+   再測定し、トークン全値を実測に書き直した (境界 #325466 / 柔らかい境界
+   #264454 は旧い port-final と異なっていた)。地は 28px 方眼グリッド、
+   ヘッダーは静止のブランド帯、塗りボタンは ink 塗り (.retry-btn の文法)、
+   数値の書体は metric / readout の実測 (font-sans + tabular) に合わせた。
+   仕様書: tideread-spec.md / 差分: stage6f-gap.md
    ================================================================ */
 :root{
   color-scheme:dark;
-  /* ---- primitive (TIDEREAD ダークの実値) ---- */
-  --paper:#0A1720;            /* 地 TIDEREAD --bg */
-  --paper-card:#122631;       /* 面 --surface */
-  --paper-sink:#1D3644;       /* 沈んだ面 --surface-2 */
-  --sumi:#D2DFE5;             /* 主文字 --ink (地比 13.8:1) */
-  --sumi-2:#A6BCC6;           /* 副文字 --ink-2 */
-  --sumi-3:#889FAB;           /* 弱文字 --dim */
-  --shu:#D3A92F;              /* 金 (塗り) --gold */
-  --shu-deep:#E8CD77;         /* 金 (文字用) --gold-ink */
-  --shu-tint:rgba(232,205,119,.10);  /* --gold-tint */
-  --on-accent:#0C1A23;        /* 塗りの上の文字 --on-ink */
-  --on-accent-dim:#324E5C;    /* 反転面の上の弱文字 --on-ink-dim */
-  --umi:#5CABDA;              /* 海 (線) --line */
-  --umi-deep:#48A9CC;         /* --gauge-arc-normal */
-  --umi-light:#93D0EE;        /* --line-deep */
-  --enji:#FF9D8F;             /* --alert-danger-ink */
-  --matsu:#4CC07C;            /* --cond-ok */
-  --input-line:#64808F;       /* 入力境界 (非テキスト 面比 3.8:1) */
-  --shike:rgba(92,171,218,.20);  /* 時化の淡い面 */
-  --hot:rgba(224,127,12,.24);    /* 高水温の淡い面 */
-  --border-soft:#203B49;      /* 柔らかい境界 --border-soft */
-  --fill:rgba(92,171,218,.13);   /* 海の淡い面 --fill */
-  --gauge-track:#233F4E;      /* --gauge-track */
+  /* ---- primitive: TIDEREAD ダークの実測値 (v11 正本で再測定) ---- */
+  --paper:#0A1720;            /* 地 = --bg */
+  --paper-card:#122631;       /* 面 = --surface */
+  --paper-sink:#1D3644;       /* 沈んだ面 = --surface-2 */
+  --sumi:#D2DFE5;             /* 主文字 = --ink */
+  --sumi-2:#A6BCC6;           /* 副文字 = --ink-2 */
+  --sumi-3:#889FAB;           /* 弱文字 = --dim */
+  --shu:#D3A92F;              /* 金 (塗り) = --gold */
+  --shu-deep:#E8CD77;         /* 金 (文字用) = --gold-ink */
+  --shu-tint:rgba(232,205,119,.10);  /* = --gold-tint */
+  --on-accent:#0C1A23;        /* = --on-ink */
+  --on-accent-dim:#324E5C;    /* = --on-ink-dim */
+  --umi:#5CABDA;              /* 海 (線) = --line */
+  --umi-deep:#48A9CC;         /* = --gauge-arc-normal */
+  --umi-light:#93D0EE;        /* = --line-deep */
+  --enji:#FF9D8F;             /* = --alert-danger-ink */
+  --matsu:#4CC07C;            /* = --cond-ok */
+  --shike:rgba(92,171,218,.13);  /* 時化の淡い面: TR --fill の実測を土台にした導出 */
+  --hot:rgba(224,127,12,.17);    /* 高水温の淡い面: TR --alert-caution-bg の実測 */
+  --border-soft:#264454;      /* 柔らかい境界 = --border-soft (v11) */
+  --fill:rgba(92,171,218,.13);   /* 海の淡い面 = --fill */
+  --gauge-track:#233F4E;      /* = --gauge-track */
+  /* ---- TIDEREAD トークンの追加分 (v11 ダーク実測、そのまま) ---- */
+  --slack:rgba(92,171,218,.10);
+  --mazume:rgba(166,134,214,.13);
+  --sunrise:#5FB9E3; --sunset:#E893B8;
+  --prob-high:#EC5F47; --prob-mid:#E07F0C; --prob-low:#E6C01C; --prob-minor:#93A9B4;
+  --alert-danger-bg:rgba(236,95,71,.17);
+  --alert-caution-bg:rgba(224,127,12,.17); --alert-caution-ink:#F5B95E;
+  --night:rgba(0,0,0,.30);
+  --grid-line:rgba(165,195,210,.036);
+  --sel-ring:#D2DFE5;
+  --gauge-arc-mid:#E6922C; --gauge-arc-high:#DF5B4A;
+  --gauge-zone-normal:rgba(72,169,204,.30); --gauge-zone-mid:rgba(230,146,44,.50); --gauge-zone-high:rgba(223,91,74,.42);
+  --gauge-tick-major:#7E9AA9; --gauge-tick-minor:#3C5868; --gauge-tick-num:#889FAB;
+  --gauge-dot-core:#D2DFE5; --gauge-dot-halo:#122631;
 
   /* ---- semantic (旧名を維持。JS が参照する名前は役割を変えない) ---- */
   --navy-950:#08131B; --navy-900:#0A1720; --navy-800:#122631; --navy-700:#1D3644;
   --gold:#D3A92F;
   --gold-bright:#E8CD77;
-  --gold-dim:rgba(211,169,47,.42);
   --ink:var(--sumi); --ink-sub:var(--sumi-2); --ink-mute:var(--sumi-3);
   --surface:var(--paper-card); --surface-2:var(--paper-sink);
-  --line:#2D4C5D;             /* 境界 (TIDEREAD --border)。JS の SVG 軸線もこの色 */
+  --line:#325466;             /* 境界 = --border (v11)。JS の SVG 軸線もこの色 */
   --danger:var(--enji); --ok:var(--matsu);
   --bar:var(--umi); --bar-leader:#93D0EE;
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px;
@@ -69,8 +90,9 @@
   --shadow-pop:none;
   --fs-min:12px;
   --target:48px;
-  --serif:"Hiragino Mincho ProN","Hiragino Mincho","YuMincho","Yu Mincho","Noto Serif JP",serif;
-  --font-display:var(--serif);
+  --font-display:"Noto Serif JP","Hiragino Mincho ProN","YuMincho","Yu Mincho",serif;
+  --font-sans:"Zen Kaku Gothic New","Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+  --serif:var(--font-display);
   --font-num:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
   --ease:cubic-bezier(.2,0,0,1);
   --dur:.15s;
@@ -81,41 +103,59 @@
 /* 現場モード: TIDEREAD のライト側の文法のまま、部品の形だけ stage6e に追随 */
 body.field{
   color-scheme:light;
+  /* TIDEREAD ライトの実測値 (v11 正本で再測定) */
   --paper:#E9EFF1; --paper-card:#FCFDFD; --paper-sink:#DDE8EC;
   --sumi:#10222D; --sumi-2:#33505F; --sumi-3:#4D6470;
-  --shu:#7D5E06; --shu-deep:#7D5E06; --shu-tint:rgba(166,124,10,.07);
+  --shu:#A67C0A; --shu-deep:#7D5E06; --shu-tint:rgba(166,124,10,.07);
   --on-accent:#F2F7F9;
   --on-accent-dim:#C2D5DD;
   --umi:#14638F; --umi-deep:#0C4A6E; --umi-light:#14638F;
-  --gold:#A67C0A; --gold-bright:#7D5E06; --gold-dim:rgba(125,94,6,.4);
+  --gold:#A67C0A; --gold-bright:#7D5E06;
   --ink:#10222D; --ink-sub:#33505F; --ink-mute:#4D6470;
   --surface:#FCFDFD; --surface-2:#DDE8EC;
   --line:#B9CBD2;
-  --input-line:#5F7684;
-  --shike:rgba(20,99,143,.16); --hot:rgba(221,122,8,.20);
+  --shike:rgba(20,99,143,.075); --hot:rgba(221,122,8,.13);
   --border-soft:#D8E3E7;
   --fill:rgba(20,99,143,.075);
   --gauge-track:#D9E5EA;
   --danger:#A8231A; --ok:#1E7D4F;
   --bar:#14638F; --bar-leader:#0C4A6E;
+  --slack:rgba(20,99,143,.07);
+  --mazume:rgba(124,92,168,.095);
+  --sunrise:#1D7FA8; --sunset:#C2577F;
+  --prob-high:#CF2E1F; --prob-mid:#DD7A08; --prob-low:#D9A514; --prob-minor:#9FB2BA;
+  --alert-danger-bg:rgba(207,46,31,.10);
+  --alert-caution-bg:rgba(221,122,8,.13); --alert-caution-ink:#8A4C02;
+  --night:rgba(16,34,45,.045);
+  --grid-line:rgba(16,34,45,.035);
+  --sel-ring:#10222D;
+  --gauge-arc-mid:#D67608; --gauge-arc-high:#C53425;
+  --gauge-zone-normal:rgba(20,99,143,.24); --gauge-zone-mid:rgba(214,118,8,.44); --gauge-zone-high:rgba(197,52,37,.36);
+  --gauge-tick-major:#3A5665; --gauge-tick-minor:#95ACB8; --gauge-tick-num:#3F5A68;
+  --gauge-dot-core:#FCFDFD; --gauge-dot-halo:#FCFDFD;
   --shadow-card:none;
   --shadow-pop:none;
   --target:60px;
-  background:#E9EFF1;
 }
 *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
 html{font-size:16px}
 body{
   margin:0; color:var(--ink);
-  font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
-  background:var(--paper);
-  min-height:100dvh; padding-bottom:88px;
-  overscroll-behavior-y:none;
+  font-family:var(--font-sans);
+  /* TIDEREAD の地: 28px の方眼グリッド + 地色 */
+  background:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px),
+    var(--paper);
+  background-size:28px 28px;
+  font-size:16px; line-height:1.6;
+  min-height:100dvh; padding-bottom:calc(88px + env(safe-area-inset-bottom));
   -webkit-font-smoothing:antialiased;
 }
+html,body{overscroll-behavior-x:none; overscroll-behavior-y:contain; overflow-x:clip}
 button,input,select,textarea{font:inherit; color:inherit}
-/* TIDEREAD の --sel-ring (主文字色) をフォーカスの輪に使う */
-:focus-visible{outline:2px solid var(--sumi); outline-offset:2px}
+/* フォーカスの輪は TIDEREAD の :focus-visible 実測 (線色 + 角 3px) */
+:focus-visible{outline:2px solid var(--umi); outline-offset:2px; border-radius:3px}
 .hidden{display:none !important}
 /* 数字の作法 (TIDEREAD .tnum): 等幅 + tabular */
 .tnum{font-family:var(--font-num); font-variant-numeric:tabular-nums}
@@ -127,28 +167,39 @@ button,input,select,textarea{font:inherit; color:inherit}
 }
 
 /* ---------- ヘッダー = ブランド帯 (brand-band) ----------
-   組み立ては TIDEREAD の brand-band: 小さな見出し (明朝・淡青・字間広)
-   + 太い名前 (900) + 波線。右に道具ボタン。帯自体は地に直接置き、
-   固定のガラスだけ datenav-bottom の処方 (地 88% + blur 10px) を使う */
+   TIDEREAD の brand-band そのまま: 静止の帯で地に直接置き、下境界で
+   区切る (padding-bottom 8px + margin-bottom 8px)。組み立ては小さな
+   見出し (明朝・淡青・字間広) + 太い名前 (900) + 波線。ガラス (地 88%
+   + blur 10px) は下部ナビだけの処方 (datenav-bottom) */
 header{
-  position:sticky; top:0; z-index:20;
-  backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
-  background:color-mix(in srgb, var(--paper) 88%, transparent);
   border-bottom:1px solid var(--line);
   padding-top:env(safe-area-inset-top);
+  margin-bottom:8px;
 }
-.header-in{max-width:880px; margin:0 auto; padding:10px var(--sp-4) 8px; display:flex; align-items:flex-start; gap:var(--sp-3)}
+.header-in{max-width:880px; margin:0 auto; padding:8px var(--sp-4) 8px; display:flex; align-items:flex-start; gap:var(--sp-3)}
 .logo{flex:1; min-width:0; line-height:1.1}
 .logo .b-kana{
   display:block; font-family:var(--font-display); font-size:12.5px; font-weight:600;
-  letter-spacing:.55em; color:var(--umi-light); line-height:1.4;
+  letter-spacing:.55em; text-indent:.55em; color:var(--umi-light); line-height:1.4;
 }
 body.field .logo .b-kana{color:var(--umi-deep)}
 .logo .b-name{
-  display:block; font-size:24px; font-weight:900; line-height:1.12;
+  display:block; font-size:30px; font-weight:900; line-height:1.12;
   letter-spacing:.06em; color:var(--ink);
 }
-.logo .b-wave{display:block; width:152px; max-width:58vw; height:auto; margin-top:4px}
+.logo .b-wave{display:block; width:218px; max-width:58vw; height:auto; margin-top:4px}
+@media (max-width:599px){
+  .logo .b-name{font-size:24px}
+  .logo .b-wave{width:176px}
+  .login-title{font-size:24px}
+  .login-wave{width:176px}
+}
+@media (max-width:420px){
+  .logo .b-name{font-size:22px}
+  .logo .b-wave{width:152px; max-width:100%}
+  .login-title{font-size:22px}
+  .login-wave{width:152px; max-width:100%}
+}
 .logo .b-wave path{stroke:var(--umi)}
 .header-in .spacer{display:none}
 .header-in .btn{flex:0 0 auto; margin-top:2px}
@@ -161,12 +212,14 @@ body.field .logo .b-kana{color:var(--umi-deep)}
   transition:background-color var(--dur-press) ease-out, border-color var(--dur-press) ease-out, color var(--dur-press) ease-out, opacity var(--dur-fade) ease-out;
 }
 .btn:active{background:var(--surface-2); opacity:.88}
-.btn.primary{background:var(--shu); color:var(--on-accent); border-color:transparent; width:100%; font-size:15px; min-height:48px}
-.btn.primary:active{background:var(--shu); opacity:.88}
-.btn.danger{color:var(--danger); border-color:rgba(236,95,71,.5); background:transparent}
-body.field .btn.danger{border-color:rgba(168,35,26,.55)}
-.btn.danger:active{background:rgba(236,95,71,.17); opacity:.88}
-body.field .btn.danger:active{background:rgba(168,35,26,.10)}
+/* 塗りボタンは TIDEREAD .retry-btn の文法 (ink 塗り + on-ink 文字)。
+   金はスリバー・下線・境界・文字・tint 専用で、面の塗りには使わない */
+.btn.primary{background:var(--sumi); color:var(--on-accent); border-color:transparent; width:100%; font-size:14px; min-height:44px; padding:8px 18px}
+.btn.primary:active{background:var(--sumi); opacity:.84}
+.btn.danger{color:var(--danger); border-color:var(--prob-high); background:transparent}
+body.field .btn.danger{border-color:var(--prob-high)}
+.btn.danger:active{background:var(--alert-danger-bg); opacity:.88}
+body.field .btn.danger:active{background:var(--alert-danger-bg)}
 /* 道具ボタン (TIDEREAD .card-btn): 小さく・角5px・副文字色 */
 .btn.ghost{
   min-height:44px; padding:4px 12px; background:var(--surface); color:var(--ink-sub);
@@ -177,7 +230,7 @@ body.field .btn.danger:active{background:rgba(168,35,26,.10)}
 .btn.small{min-height:36px; padding:4px 12px; font-size:12px}
 .btn:disabled{opacity:.55}
 
-main{max-width:880px; margin:0 auto; padding:var(--sp-4) var(--sp-4) var(--sp-6)}
+main{max-width:880px; margin:0 auto; padding:var(--sp-2) var(--sp-4) var(--sp-6)}
 section{margin-bottom:var(--sp-5)}
 /* 見出し = パネルヘッド (TIDEREAD .panel-head): 明朝の題 (左) + .reg (右) */
 h2{
@@ -221,42 +274,42 @@ a{color:var(--shu-deep)}
 .login-wrap .card{padding:var(--sp-5)}
 .login-kana{
   font-family:var(--font-display); font-size:12.5px; font-weight:600;
-  letter-spacing:.55em; color:var(--umi-light); line-height:1.4; margin:0;
+  letter-spacing:.55em; text-indent:.55em; color:var(--umi-light); line-height:1.4; margin:0;
 }
 body.field .login-kana{color:var(--umi-deep)}
 .login-title{
-  font-size:26px; font-weight:900; letter-spacing:.06em; line-height:1.12;
+  font-size:30px; font-weight:900; letter-spacing:.06em; line-height:1.12;
   color:var(--ink); margin:0;
 }
-.login-wave{display:block; width:152px; max-width:58vw; height:auto; margin-top:4px}
+.login-wave{display:block; width:218px; max-width:58vw; height:auto; margin-top:4px}
 .login-wave path{stroke:var(--umi)}
 .login-sub{color:var(--ink-mute); font-size:12.5px; margin:var(--sp-3) 0 var(--sp-5)}
 /* ラベルは TIDEREAD .m-label の作法 (12.5px / 700 / 副文字色) */
 label{display:block; font-size:12.5px; font-weight:700; color:var(--ink-sub); margin:0 0 4px}
 .field{margin-bottom:var(--sp-4)}
 input[type=email],input[type=password],input[type=text],input[type=number],input[type=date],input[type=time],select,textarea{
-  width:100%; background:var(--surface); border:1px solid var(--input-line); border-radius:var(--r-m);
+  width:100%; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-m);
   padding:11px 12px; font-size:16px; color:var(--ink); outline:none; min-height:var(--target);
 }
 body.field input[type=email],body.field input[type=password],body.field input[type=text],body.field input[type=number],body.field input[type=date],body.field input[type=time],body.field select,body.field textarea{background:#fff}
-input:focus,select:focus,textarea:focus{border-color:var(--shu); box-shadow:0 0 0 3px color-mix(in srgb, var(--shu) 30%, transparent)}
+input:focus,select:focus,textarea:focus{border-color:var(--umi)}
 textarea{min-height:64px; resize:vertical; line-height:1.7}
 .row{display:flex; gap:var(--sp-2); align-items:flex-end; flex-wrap:wrap}
 .row>*{flex:1}
 .row>.narrow{flex:0 0 auto}
 
 /* ---------- 今日のカード: 海況の要約 + Readout 式の合計行 ---------- */
-#todaySeaLine{font-family:var(--font-num); font-variant-numeric:tabular-nums; font-size:14.5px; font-weight:700; color:var(--ink)}
+#todaySeaLine{font-variant-numeric:tabular-nums; font-size:14.5px; font-weight:700; color:var(--ink)}
 #todaySeaDetail{margin-top:var(--sp-2)}
 #todayToggle{margin-top:2px}
 #totalsLine{
   margin-top:10px; border-top:1px solid var(--border-soft); padding-top:10px;
   display:flex; gap:var(--sp-4); flex-wrap:wrap; align-items:center;
-  font-family:var(--font-num); font-variant-numeric:tabular-nums;
+  font-variant-numeric:tabular-nums;
 }
 #totalsLine .btn{
   min-height:40px; border-radius:var(--r-s); background:var(--surface-2);
-  font-family:var(--font-num); font-weight:700; font-size:13.5px;
+  font-weight:700; font-size:13.5px;
 }
 
 /* ---------- 集計チップ = メトリック (TIDEREAD .metric) ----------
@@ -269,7 +322,7 @@ textarea{min-height:64px; resize:vertical; line-height:1.7}
 }
 .chip .k{font-size:12.5px; font-weight:700; color:var(--ink-sub)}
 .chip .v{
-  font-family:var(--font-num); font-variant-numeric:tabular-nums;
+  font-variant-numeric:tabular-nums;
   font-size:21px; font-weight:700; line-height:1.25; margin-top:3px;
 }
 .chip .v small{font-size:12px; color:var(--ink-mute); font-weight:500; margin-left:2px}
@@ -291,9 +344,8 @@ tr:last-child td{border-bottom:none}
 /* サイズ数字: ゲージ中央値 (.g-value) と同じ等幅・700・淡青。単位は弱文字で小さく */
 .size-num{
   font-family:var(--font-num); font-variant-numeric:tabular-nums;
-  font-size:40px; font-weight:700; line-height:1; white-space:nowrap; color:var(--umi-light);
+  font-size:40px; font-weight:700; line-height:1; white-space:nowrap; color:var(--sumi);
 }
-body.field .size-num{color:var(--umi-deep)}
 .size-num small{font-size:16px; font-weight:500; color:var(--ink-mute); margin-left:2px}
 .catch-top{display:flex; gap:var(--sp-4); align-items:flex-start}
 .catch-main{flex:1; min-width:0}
@@ -302,17 +354,19 @@ body.field .size-num{color:var(--umi-deep)}
 .meta{font-size:13px; color:var(--ink-sub); line-height:1.7; overflow-wrap:anywhere}
 /* バッジは TIDEREAD .prob-chip/.s-tag の形 (角3px・境界・900) */
 .badge{
-  display:inline-block; font-size:var(--fs-min); font-weight:900; padding:2px 8px;
-  border-radius:var(--r-s); border:1px solid var(--gold-dim); color:var(--shu-deep);
+  display:inline-block; font-size:12.5px; font-weight:900; padding:4px 10px;
+  border-radius:var(--r-s); border:1px solid var(--line); color:var(--shu-deep);
   background:var(--shu-tint); white-space:nowrap;
 }
-.badge.rec{border-color:rgba(76,192,124,.55); color:var(--ok); background:rgba(76,192,124,.12)}
-body.field .badge.rec{border-color:rgba(30,125,79,.55)}
+.badge.rec{border-color:color-mix(in srgb, var(--ok) 55%, transparent); color:var(--ok); background:color-mix(in srgb, var(--ok) 12%, transparent)}
+/* 現場 (ライト) では ok の淡い面が濃く文字が 4.5 を割るため、面の割合だけ落とす
+   (色そのものは TIDEREAD ライトの --cond-ok 実測のまま。stage6f の導出) */
+body.field .badge.rec{background:color-mix(in srgb, var(--ok) 7%, transparent)}
 .sea-chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:var(--sp-2)}
 /* 海況チップは TIDEREAD .chip (角3px・面・境界。ラベル副色、値は主色 900) */
 .sea-chip{
-  font-size:12px; border:1px solid var(--line); border-radius:var(--r-s);
-  padding:5px 7px; color:var(--ink-sub); background:var(--surface); white-space:nowrap;
+  font-size:13px; line-height:1; border:1px solid var(--line); border-radius:var(--r-s);
+  padding:7px 5px; color:var(--ink-sub); background:var(--surface); white-space:nowrap;
 }
 .sea-chip b{color:var(--ink); font-weight:900}
 .card-actions{display:flex; gap:var(--sp-2); margin-top:var(--sp-3); flex-wrap:wrap}
@@ -341,14 +395,14 @@ body.field .badge.rec{border-color:rgba(30,125,79,.55)}
 .sea-it{white-space:nowrap}
 /* stage6b: 今日の行ハイライト (TIDEREAD .hour-row.is-now: 金の淡面 + 左 3px バー) */
 .day-head.today{background:var(--shu-tint); box-shadow:inset 3px 0 0 var(--shu); border-radius:0 var(--r-s) var(--r-s) 0; padding:6px 8px 6px 10px; margin-left:-10px}
-.day-sea-line{font-family:var(--font-num); font-variant-numeric:tabular-nums; font-size:var(--fs-min); color:var(--ink-mute); flex:1 1 auto; min-width:0}
-/* お知らせ帯は TIDEREAD .danger-alert の組み立て (境界 + 左 3px バー + 淡い面) */
+.day-sea-line{font-variant-numeric:tabular-nums; font-size:var(--fs-min); color:var(--ink-mute); flex:1 1 auto; min-width:0}
+/* お知らせ帯 (フィルタ適用中) */
+/* 通知バナーは TIDEREAD .prob-notice の組み立て (金の境界 + tint + 金文字) */
 .filter-banner{
-  position:relative; display:flex; align-items:center; gap:var(--sp-3);
-  background:var(--shu-tint); border:1px solid var(--gold-dim); border-radius:var(--r-m);
-  padding:10px 14px 10px 17px; font-size:13px; margin-bottom:var(--sp-3);
+  display:flex; align-items:center; gap:var(--sp-3);
+  background:var(--shu-tint); border:1px solid var(--shu); border-radius:var(--r-m);
+  padding:9px 12px; font-size:13px; font-weight:700; line-height:1.6; color:var(--shu-deep); margin-bottom:var(--sp-3);
 }
-.filter-banner::before{content:""; position:absolute; left:0; top:8px; bottom:8px; width:3px; background:var(--shu)}
 
 /* ---------- ベストパネル ---------- */
 .best-grid{display:grid; grid-template-columns:1fr 1fr; gap:var(--sp-3)}
@@ -375,10 +429,10 @@ nav.bottom button{
   touch-action:manipulation; user-select:none; -webkit-user-select:none;
   transition:background-color var(--dur-press) ease-out, color var(--dur-press) ease-out, opacity var(--dur-fade) ease-out;
 }
-nav.bottom button + button{border-left:1px solid var(--border-soft)}
+nav.bottom button + button{border-left:1px solid var(--line)}
 nav.bottom button .n-name{font-size:15px; font-weight:700; line-height:1.25}
 nav.bottom button .n-reg{
-  font-family:var(--font-num); font-size:9.5px; font-weight:700; line-height:1.25;
+  font-family:var(--font-num); font-size:9.5px; font-weight:400; line-height:1.25;
   letter-spacing:.08em; text-transform:uppercase; color:var(--ink-mute);
 }
 nav.bottom button:active{background:var(--surface-2)}
@@ -397,7 +451,7 @@ body.field nav.bottom button{min-height:64px}
 .cal-nav{display:flex; align-items:center; gap:var(--sp-2); margin-bottom:var(--sp-3)}
 .cal-nav .ym{font-family:var(--font-display); font-size:18px; font-weight:600; letter-spacing:.04em; flex:1; text-align:center; white-space:nowrap}
 .cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:2px}
-.cal-dow{font-size:11px; color:var(--ink-mute); text-align:center; padding:4px 0; font-weight:700}
+.cal-dow{font-size:10px; color:var(--ink-mute); text-align:center; padding:4px 0; font-weight:700}
 /* stage6c: カレンダーは main の左右余白を打ち消して画面幅いっぱいに広げる (土台は不変) */
 #view-calendar{margin-left:-12px; margin-right:-12px}
 .cal-cell{
@@ -410,7 +464,7 @@ body.field nav.bottom button{min-height:64px}
 .cal-cell.has-catch{background:var(--fill); border-color:color-mix(in srgb, var(--umi) 45%, var(--border-soft)); cursor:pointer; touch-action:manipulation; transition:opacity var(--dur-fade) ease-out}
 .cal-cell.has-catch:active{opacity:.85}
 /* stage6c: 日付と潮名は縦積み、海況は意味の塊 (.sc) 単位でのみ折る (作法は不変) */
-.cal-cell .dn{display:block; font-family:var(--font-num); font-variant-numeric:tabular-nums; font-weight:700; font-size:13px}
+.cal-cell .dn{display:block; font-variant-numeric:tabular-nums; font-weight:700; font-size:13px}
 .cal-cell .tide{display:block; color:var(--ink-sub); white-space:nowrap}
 .cal-cell .tide.big{color:var(--shu-deep); font-weight:700}
 .cal-cell .sea{color:var(--ink-sub); line-height:1.5; letter-spacing:-.05em}
@@ -433,12 +487,12 @@ body.field nav.bottom button{min-height:64px}
 .cal-cell.both::before{background:linear-gradient(135deg, var(--shike) 0 50%, var(--hot) 50% 100%)}
 .cal-cell>*{position:relative}
 details.howto{margin-top:var(--sp-3)}
-details.howto summary{cursor:pointer; color:var(--ink-sub); font-weight:700; font-size:13px; padding:8px 0; touch-action:manipulation; transition:opacity var(--dur-fade) ease-out}
+details.howto summary{cursor:pointer; color:var(--ink); font-family:var(--font-display); font-weight:600; font-size:14.5px; letter-spacing:.1em; padding:8px 0; touch-action:manipulation; transition:opacity var(--dur-fade) ease-out}
 details.howto summary:active{opacity:.78}
 details.howto .body{font-size:13px; line-height:1.9; color:var(--ink-sub)}
 /* 凡例は TIDEREAD .legend (弱文字・小さなスウォッチ) */
-.legend{display:flex; flex-wrap:wrap; gap:var(--sp-3); font-size:12px; color:var(--ink-mute); margin-top:var(--sp-2)}
-.sw{display:inline-block; width:14px; height:10px; border-radius:2px; vertical-align:-1px; margin-right:4px; border:1px solid var(--line)}
+.legend{display:flex; flex-wrap:wrap; gap:3px 7px; font-size:10.5px; letter-spacing:-.02em; line-height:1.4; color:var(--ink-mute); margin-top:var(--sp-2)}
+.sw{display:inline-block; width:11px; height:8px; border-radius:2px; vertical-align:-1px; margin-right:3px}
 
 /* ---------- 集計・グラフ: セクションはパネル、バーは計器の作法 ---------- */
 .sect{
@@ -462,30 +516,30 @@ details.howto .body{font-size:13px; line-height:1.9; color:var(--ink-sub)}
 .pick-grid{display:flex; flex-wrap:wrap; gap:6px}
 /* チップは TIDEREAD .prob-chip の形 (角3px)。選択中は計器の選択表現 (主文字の塗り + 金の下線) */
 .pick{
-  appearance:none; border:1px solid var(--line); background:var(--surface); color:var(--ink-sub);
-  border-radius:var(--r-s); padding:7px 12px; font-size:var(--fs-min); font-weight:800; cursor:pointer; min-height:36px;
+  appearance:none; border:1px solid var(--line); background:var(--surface); color:var(--ink-mute);
+  border-radius:var(--r-s); padding:4px 10px; font-size:12.5px; font-weight:900; cursor:pointer; min-height:36px;
   touch-action:manipulation; user-select:none; -webkit-user-select:none;
   transition:background-color var(--dur-press) ease-out, color var(--dur-press) ease-out, border-color var(--dur-press) ease-out, opacity var(--dur-fade) ease-out;
 }
 /* stage6b の押し感 (沈み色 + opacity) は維持。選択色だけ TIDEREAD の species-btn に合わせた */
 .pick:active{background:var(--surface-2); opacity:.85}
-.pick.on{background:var(--ink); border-color:var(--ink); color:var(--on-accent); box-shadow:inset 0 -2px 0 var(--shu)}
+.pick.on{background:var(--ink); border-color:var(--ink); color:var(--on-accent); box-shadow:inset 0 -3px 0 var(--shu)}
 .pick.on:active{background:var(--ink); opacity:.88}
 /* セグメントは TIDEREAD .species-switch (境界で囲み、仕切り線、選択中は塗り + 金の下線) */
 .seg{display:flex; border:1px solid var(--line); border-radius:var(--r-m); overflow:hidden; background:var(--surface)}
 .seg button{
   flex:1; appearance:none; background:var(--surface); border:none; color:var(--ink-sub);
-  padding:9px 6px; font-size:13px; font-weight:700; cursor:pointer; min-height:var(--target);
+  padding:7px 8px; font-size:14.5px; font-weight:700; cursor:pointer; min-height:44px;
   touch-action:manipulation; user-select:none; -webkit-user-select:none;
   transition:background-color var(--dur-press) ease-out, color var(--dur-press) ease-out, opacity var(--dur-fade) ease-out;
 }
-.seg button + button{border-left:1px solid var(--border-soft)}
+.seg button + button{border-left:1px solid var(--line)}
 .seg button:active{background:var(--surface-2); opacity:.85}
 .seg button.on{background:var(--ink); color:var(--on-accent); box-shadow:inset 0 -3px 0 var(--shu)}
 .seg button.on:active{background:var(--ink); opacity:.88}
 /* 読み値は TIDEREAD .readout の組み立て (上の柔らかい境界 + 等幅) */
 .readout{
-  font-family:var(--font-num); font-variant-numeric:tabular-nums;
+  font-variant-numeric:tabular-nums;
   font-size:13px; color:var(--ink-sub); font-weight:600;
   border-top:1px solid var(--border-soft); padding:11px 4px 4px; margin-top:10px; min-height:1.4em;
 }
@@ -510,7 +564,7 @@ body.field .count-btns .btn{min-height:64px}
 .switch-row .txt{flex:1}
 .switch-row .txt .t{font-size:14px; font-weight:700}
 .switch-row .txt .d{font-size:var(--fs-min); color:var(--ink-mute); line-height:1.6}
-.switch{appearance:none; width:52px; height:30px; border-radius:999px; background:var(--surface-2); border:1px solid var(--input-line); position:relative; cursor:pointer; flex:0 0 auto; touch-action:manipulation; transition:background-color var(--dur-press) ease-out, border-color var(--dur-press) ease-out, opacity var(--dur-fade) ease-out}
+.switch{appearance:none; width:52px; height:30px; border-radius:999px; background:var(--surface-2); border:1px solid var(--line); position:relative; cursor:pointer; flex:0 0 auto; touch-action:manipulation; transition:background-color var(--dur-press) ease-out, border-color var(--dur-press) ease-out, opacity var(--dur-fade) ease-out}
 .switch:active{opacity:.85}
 .switch::after{content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:var(--ink-mute); transition:left var(--dur) var(--ease), background-color var(--dur) var(--ease)}
 .switch:checked{background:var(--shu-tint); border-color:var(--shu)}
@@ -520,11 +574,12 @@ body.field .count-btns .btn{min-height:64px}
 .modal-bg{position:fixed; inset:0; background:rgba(4,10,15,.72); z-index:50; display:flex; align-items:flex-end; justify-content:center; backdrop-filter:blur(2px); -webkit-backdrop-filter:blur(2px)}
 .modal{
   background:var(--paper-card); border:1px solid var(--line); border-bottom:none;
-  border-radius:12px 12px 0 0; width:100%; max-width:480px; max-height:86vh; overflow-y:auto;
+  border-radius:8px 8px 0 0; width:100%; max-width:480px; max-height:86vh; overflow-y:auto;
   overscroll-behavior:contain; padding:14px var(--sp-4) calc(18px + env(safe-area-inset-bottom));
-  animation:sheet-in .2s var(--ease); box-shadow:0 -8px 32px rgba(0,0,0,.56);
+  box-shadow:0 -8px 32px rgba(0,0,0,.56);
 }
-@keyframes sheet-in{from{transform:translateY(12px); opacity:.4} to{transform:translateY(0); opacity:1}}
+body.field .modal-bg{background:rgba(10,23,32,.52)}
+body.field .modal{box-shadow:0 -8px 28px rgba(10,23,32,.24)}
 .modal h2{font-family:inherit; font-size:16px; font-weight:700; letter-spacing:.03em; margin:2px 0 var(--sp-3); display:block}
 .modal .reg{display:block; margin-bottom:2px}
 .layer-row{display:flex; gap:var(--sp-3); align-items:baseline; padding:var(--sp-3) 0; border-bottom:1px solid var(--border-soft)}
@@ -541,10 +596,10 @@ body.field .count-btns .btn{min-height:64px}
 body.is-loading #todaySeaLine{opacity:.7}
 body.is-loading #todaySeaLine::before{
   content:""; display:inline-block; width:6px; height:6px; border-radius:50%;
-  background:var(--ink-mute); vertical-align:1px; margin-right:7px;
+  background:var(--umi); vertical-align:1px; margin-right:7px;
 }
 body.is-loading #view-diary:empty{
-  min-height:260px; border:1px dashed var(--border-soft); border-radius:var(--r-l);
+  min-height:260px; border:1px dashed var(--border-soft); border-radius:var(--r-m);
   display:flex; align-items:center; justify-content:center;
 }
 body.is-loading #view-diary:empty::after{
@@ -1747,7 +1802,7 @@ function renderCalendar() {
   }
   el.innerHTML =
     '<div class="cal-nav"><button class="btn" id="calPrev">‹ 前月</button><span class="ym">' + yy + "年" + mm + '月</span><button class="btn" id="calThis">今月</button><button class="btn" id="calNext">次月 ›</button></div>' +
-    '<div class="legend"><span><span class="sw" style="background:rgba(92,171,218,.45)"></span>時化（波高1.2m以上）</span><span><span class="sw" style="background:rgba(224,127,12,.5)"></span>水温26℃以上</span><span>過去日はCWMの日平均で判定</span></div>' +
+    '<div class="legend"><span><span class="sw" style="background:color-mix(in srgb, var(--umi) 45%, transparent)"></span>時化（波高1.2m以上）</span><span><span class="sw" style="background:color-mix(in srgb, var(--prob-mid) 50%, transparent)"></span>水温26℃以上</span><span>過去日はCWMの日平均で判定</span></div>' +
     '<div class="cal-grid" style="margin-top:var(--sp-3)">' + cells + "</div>" +
     '<details class="howto"><summary>カレンダーの見方</summary><div class="body">' +
     "・日付の下は、その日の潮名（大潮は金色）、波高、CWM（京都大学の波高データの日平均）、風向きと風速、水温です。<br>" +
