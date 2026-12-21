@@ -6,17 +6,17 @@
     </linearGradient>
   </defs>
   <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- sub line: the sea under the record (muted gold, TIDEREAD sub-line weight) -->
+  
+  <!-- main line: the log line -->
+  
+  <!-- record point: ring knocked out over the line (same construction as TIDEREAD) -->
+  
+  
   <g transform="translate(51.2 51.2) scale(0.8)">
-    <g transform="rotate(-5 256 256)">
-    <!-- sub line: the sea under the logbook -->
-    <path d="M92,366 C180,354 260,376 340,366 C385,360 410,352 428,348" fill="none" stroke="#527A91" stroke-width="18" stroke-linecap="round"/>
-    <!-- ruled lines: log entries -->
-    <path d="M152,200 H428" fill="none" stroke="#F4F9FB" stroke-width="30" stroke-linecap="round"/>
-    <path d="M152,246 H388" fill="none" stroke="#F4F9FB" stroke-width="30" stroke-linecap="round"/>
-    <path d="M152,292 H428" fill="none" stroke="#F4F9FB" stroke-width="30" stroke-linecap="round"/>
-    <!-- binding rings -->
-    <circle cx="108" cy="200" r="21.5" fill="none" stroke="#F4F9FB" stroke-width="15"/>
-    <circle cx="108" cy="292" r="21.5" fill="none" stroke="#F4F9FB" stroke-width="15"/>
+    <path d="M66,344 C150,332 225,356 315,346 C375,339 410,324 446,316" fill="none" stroke="#A5853B" stroke-width="18" stroke-linecap="round"/>
+    <path d="M66,288 C150,292 225,272 322,248 C385,239 415,230 446,222" fill="none" stroke="#F4F9FB" stroke-width="30" stroke-linecap="round"/>
   </g>
-  </g>
+  <circle cx="308.8" cy="249.6" r="36.8" fill="url(#bg)"/>
+  <circle cx="308.8" cy="249.6" r="29.6" fill="none" stroke="#F4F9FB" stroke-width="14.4"/>
 </svg>
