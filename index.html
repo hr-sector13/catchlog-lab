@@ -423,7 +423,7 @@ textarea{min-height:64px; resize:vertical; line-height:1.7}
 .row>*{flex:1}
 .row>.narrow{flex:0 0 auto}
 
-/* ---------- 今日のカード: 海況の要約 + Readout 式の合計行 ---------- */
+/* ---------- 現在の海況カード: 海況の要約 + Readout 式の合計行 ---------- */
 #todaySeaLine{font-variant-numeric:tabular-nums; font-size:14.5px; font-weight:700; color:var(--ink)}
 #todaySeaDetail{margin-top:var(--sp-2)}
 #todayToggle{margin-top:2px}
@@ -788,10 +788,10 @@ body.is-loading #view-diary:empty::after{
     </div>
   </header>
   <main>
-    <!-- 今日の海況 + 合計 -->
+    <!-- 現在の海況 + 合計 -->
     <div id="todayCard" class="card" style="margin-bottom:var(--sp-4)">
-      <div class="panel-head"><h2>今日の海況</h2><span class="reg">Sea Conditions</span></div>
-      <div id="todaySeaLine">今日の海況を読み込み中…</div>
+      <div class="panel-head"><h2>現在の海況</h2><span class="reg">Sea Conditions</span></div>
+      <div id="todaySeaLine">現在の海況を読み込み中…</div>
       <div id="todaySeaDetail" class="hidden"></div>
       <button class="toggle-link" id="todayToggle">詳しく見る ▾</button>
       <div id="totalsLine"></div>
@@ -1574,7 +1574,7 @@ function hasSea(c) {
   return c.wave_height_m != null || c.water_temp_c != null || c.wind_speed_kmh != null || c.swell_height_m != null;
 }
 
-/* ---------- 今日の海況ヘッダー ---------- */
+/* ---------- 現在の海況ヘッダー ---------- */
 let todaySeaFetchedAt = null;
 async function renderToday() {
   const line = $("todaySeaLine"), detail = $("todaySeaDetail");
@@ -1587,31 +1587,35 @@ async function renderToday() {
       const sea = await fetchSeaFor(todayJST(), hh);
       todaySeaFetchedAt = now;
       const age = clMoonAge(todayJST(), null);
+      /* stage6h: 項目構成を TIDEREAD 海況パネルの組み立てに合わせる。
+         要約 = 主役 (波 → うねり)、チップ = メトリクス (風 → 水温 → 気圧 → 気温 の順)。
+         潮名・月齢・その日の最大波高は CATCHLOG 固有の文脈情報として要約の後段に残す。
+         「最大」は当日の最大波高の意味のまま (TIDEREAD の details 表記に倣い裸の「最大」) */
       const parts = [];
+      if (sea.wave_height_m != null) parts.push("波" + sea.wave_height_m.toFixed(2) + "m");
+      if (sea.swell_height_m != null) parts.push("うねり " + sea.swell_height_m.toFixed(2) + "m／" + (sea.swell_period_s != null ? sea.swell_period_s.toFixed(1) + "秒" : "") + (sea.swell_strength ? "（" + sea.swell_strength + "）" : ""));
       if (sea.tide_name) parts.push(sea.tide_name);
       if (age != null) parts.push("月齢" + r1(age));
-      if (sea.wave_height_m != null) parts.push("波" + sea.wave_height_m.toFixed(2) + "m");
-      // 今日の最大波高
+      // その日の最大波高
       let maxTxt = "";
       try {
         const { marine } = await fetchSeaBundle(todayJST(), todayJST());
-        if (marine && marine.hourly) { const vs = marine.hourly.wave_height.filter(v => v != null); if (vs.length) maxTxt = "今日の最大 " + Math.max(...vs).toFixed(2) + "m"; }
+        if (marine && marine.hourly) { const vs = marine.hourly.wave_height.filter(v => v != null); if (vs.length) maxTxt = "最大 " + Math.max(...vs).toFixed(2) + "m"; }
       } catch (e) {}
       if (maxTxt) parts.push(maxTxt);
-      if (sea.water_temp_c != null) parts.push("水温" + sea.water_temp_c.toFixed(1) + "℃");
       /* stage6c: 項目ごとに .today-it で包み、折り返しは項目の境界だけで起こす */
-      if (parts.length) line.innerHTML = "今日の海況：" + parts.map(p => '<span class="today-it">' + esc(p) + "</span>").join(" ・ ");
-      else line.textContent = "今日の海況：取得できませんでした";
+      if (parts.length) line.innerHTML = "現在の海況：" + parts.map(p => '<span class="today-it">' + esc(p) + "</span>").join(" ・ ");
+      else line.textContent = "現在の海況：取得できませんでした";
       const d = [];
-      if (sea.swell_height_m != null) d.push("うねり " + sea.swell_height_m.toFixed(2) + "m／" + (sea.swell_period_s != null ? sea.swell_period_s.toFixed(1) + "秒" : "") + (sea.swell_strength ? "（" + sea.swell_strength + "）" : ""));
       if (sea.wind_dir) d.push("風 " + sea.wind_dir + (sea.wind_speed_kmh != null ? " " + (sea.wind_speed_kmh / 3.6).toFixed(1) + "m/s" : ""));
-      if (sea.air_temp_c != null) d.push("気温 " + sea.air_temp_c.toFixed(1) + "℃");
+      if (sea.water_temp_c != null) d.push("水温 " + sea.water_temp_c.toFixed(1) + "℃");
       if (sea.pressure_hpa != null) d.push("気圧 " + sea.pressure_hpa.toFixed(1) + "hPa");
+      if (sea.air_temp_c != null) d.push("気温 " + sea.air_temp_c.toFixed(1) + "℃");
       if (document.body.classList.contains("field") && todaySeaFetchedAt) d.push("取得 " + String(todaySeaFetchedAt.getUTCHours()).padStart(2, "0") + ":" + String(todaySeaFetchedAt.getUTCMinutes()).padStart(2, "0"));
       detail.innerHTML = d.map(x => '<span class="sea-chip">' + esc(x) + "</span>").join(" ");
       detail.classList.toggle("hidden", !todayDetailOpen);
     } catch (e) {
-      line.textContent = "今日の海況：取得できませんでした";
+      line.textContent = "現在の海況：取得できませんでした";
     }
   } else {
     line.textContent = "";
@@ -2514,7 +2518,7 @@ function renderSettings() {
   let html = "<h2 data-reg=\"Settings\">設定</h2>";
   html += '<section><h3 data-reg="Display">表示</h3><div class="card">' +
     switchRow("swField", "現場モード", "明るい画面・濃い文字・大きなボタンに切り替えます（サーバーに保存）", prefOn("field-mode", false)) +
-    switchRow("swToday", "今日の海況を表示", "画面上部の今日の海況カード", localPrefs.showToday) +
+    switchRow("swToday", "現在の海況を表示", "画面上部の現在の海況カード", localPrefs.showToday) +
     switchRow("swTripDays", "釣行日数を表示", "画面上部の釣行日数", localPrefs.showTripDays) +
     switchRow("swTotal", "記録の合計を表示", "画面上部の合計ボタン", localPrefs.showTotal) +
     switchRow("swPlace", "日記に場所を明記", "日記のカードに場所を表示します（サーバーに保存・初期はオフ）", prefOn("diary-place-visible", false)) +
