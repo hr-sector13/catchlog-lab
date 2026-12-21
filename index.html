@@ -1312,13 +1312,13 @@ function clComputeStats(data, filters, opts) {
   out.multiDaySea = [...byDate.entries()].filter(([, arr]) => arr.length >= 2).map(([date, arr]) => {
     const ds = dsMap.get(date), pv = dsMap.get(clAddDays(date, -1));
     return { date, count: arr.length, species: [...new Set(arr.map(c => c.species))],
-      waveM: ds ? ds.wave_height_m : null, cwmWaveAvgM: ds ? ds.cwm_wave_avg_m : null,
+      waveM: ds ? clFormulaWave(ds.wave_height_m, ds.wind_dir, ds.wind_speed_kmh) : null, cwmWaveAvgM: ds ? ds.cwm_wave_avg_m : null,
       waterTempC: ds ? ds.water_temp_c : null, swellStrength: ds ? ds.swell_strength : null,
-      prevWaveM: pv ? pv.wave_height_m : null, prevCwmWaveAvgM: pv ? pv.cwm_wave_avg_m : null,
+      prevWaveM: pv ? clFormulaWave(pv.wave_height_m, pv.wind_dir, pv.wind_speed_kmh) : null, prevCwmWaveAvgM: pv ? pv.cwm_wave_avg_m : null,
       prevWaterTempC: pv ? pv.water_temp_c : null, prevSwellStrength: pv ? pv.swell_strength : null };
   }).sort((a, b) => a.date < b.date ? -1 : 1);
   // 平均値
-  out.avgWaveHeightM = clAvg(diary, c => c.wave_height_m);
+  out.avgWaveHeightM = clAvg(diary, c => clFormulaWave(c.wave_height_m, c.wind_dir, c.wind_speed_kmh));
   out.avgCwmWaveM = clAvg(diary, c => c.cwm_wave_m);
   out.avgSwellHeightM = clAvg(diary, c => c.swell_height_m);
   out.avgSwellPeriodS = clAvg(diary, c => c.swell_period_s);
@@ -1331,9 +1331,9 @@ function clComputeStats(data, filters, opts) {
     arr.forEach(c => { const fw = clFormulaWave(c.wave_height_m, c.wind_dir, c.wind_speed_kmh); if (fw != null) { const b = Math.floor(fw / 0.3) * 0.3; const k = b.toFixed(1); bandCount[k] = (bandCount[k] || 0) + 1; } });
     let best = null;
     for (const b of Object.keys(bandCount)) if (!best || bandCount[b] > best.n) best = { b: +b, n: bandCount[b] };
-    const wv = arr.map(c => Number(c.wave_height_m)).filter(v => !isNaN(v));
+    const wv = arr.map(c => clFormulaWave(c.wave_height_m, c.wind_dir, c.wind_speed_kmh)).filter(v => v != null);
     const cv = arr.map(c => Number(c.cwm_wave_m)).filter(v => !isNaN(v));
-    return { species: sp, count: arr.length, avgWaveM: clAvg(arr, c => c.wave_height_m), avgCwmM: clAvg(arr, c => c.cwm_wave_m),
+    return { species: sp, count: arr.length, avgWaveM: clAvg(arr, c => clFormulaWave(c.wave_height_m, c.wind_dir, c.wind_speed_kmh)), avgCwmM: clAvg(arr, c => c.cwm_wave_m),
       cwmCount: cv.length, maxWaveM: wv.length ? Math.max(...wv) : null, maxCwmWaveM: cv.length ? Math.max(...cv) : null,
       bestBand: best ? best.b.toFixed(1) + "–" + (best.b + 0.3).toFixed(1) + "m" : null };
   }).filter(Boolean);
@@ -1780,15 +1780,28 @@ async function renderToday() {
          潮名・月齢・その日の最大波高は CATCHLOG 固有の文脈情報として要約の後段に残す。
          「最大」は当日の最大波高の意味のまま (TIDEREAD の details 表記に倣い裸の「最大」) */
       const parts = [];
-      if (sea.wave_height_m != null) parts.push("波" + sea.wave_height_m.toFixed(2) + "m");
+      /* 表示統一 (2026-12-22): 波は補正式 (2026-12採用版) の値。生の Open-Meteo 値は出さない */
+      const waveNow = clFormulaWave(sea.wave_height_m, sea.wind_dir, sea.wind_speed_kmh);
+      if (waveNow != null) parts.push("波" + waveNow.toFixed(2) + "m");
       if (sea.swell_height_m != null) parts.push("うねり " + sea.swell_height_m.toFixed(2) + "m／" + (sea.swell_period_s != null ? sea.swell_period_s.toFixed(1) + "秒" : "") + (sea.swell_strength ? "（" + sea.swell_strength + "）" : ""));
       if (sea.tide_name) parts.push(sea.tide_name);
       if (age != null) parts.push("月齢" + r1(age));
-      // その日の最大波高
+      // その日の最大波高 (補正式 (2026-12採用版) の値。時間ごとの波と風で式化してから最大を取る)
       let maxTxt = "";
       try {
-        const { marine } = await fetchSeaBundle(todayJST(), todayJST());
-        if (marine && marine.hourly) { const vs = marine.hourly.wave_height.filter(v => v != null); if (vs.length) maxTxt = "最大 " + Math.max(...vs).toFixed(2) + "m"; }
+        const { marine, wx } = await fetchSeaBundle(todayJST(), todayJST());
+        if (marine && marine.hourly) {
+          const MH = marine.hourly, WH = wx && wx.hourly ? wx.hourly : null;
+          const fw = [];
+          for (let i = 0; i < MH.time.length; i++) {
+            if (MH.wave_height[i] == null) continue;
+            let wd = null, ws = null;
+            if (WH) { const j = WH.time.indexOf(MH.time[i]); if (j >= 0) { ws = WH.wind_speed_10m[j]; wd = windLabel(WH.wind_direction_10m[j]); } }
+            const f = clFormulaWave(MH.wave_height[i], wd, ws);
+            if (f != null) fw.push(f);
+          }
+          if (fw.length) maxTxt = "最大 " + Math.max(...fw).toFixed(2) + "m";
+        }
       } catch (e) {}
       if (maxTxt) parts.push(maxTxt);
       /* stage6i: CWM は day_sea (読み取り済み) の当日行の日平均有義波高。
@@ -1912,7 +1925,9 @@ function seaChips(c) {
   if (c.tidal_range_cm != null) add("干満差", Math.round(c.tidal_range_cm) + "cm");
   if (c.moon_age != null) add("月齢", Number(c.moon_age).toFixed(1));
   if (c.swell_height_m != null) add("うねり", Number(c.swell_height_m).toFixed(2) + "m" + (c.swell_period_s != null ? "／" + Number(c.swell_period_s).toFixed(1) + "秒" : "") + (c.swell_strength ? "（" + c.swell_strength + "）" : ""));
-  if (c.wave_height_m != null) add("波高", Number(c.wave_height_m).toFixed(2) + "m" + (c.cwm_wave_m != null ? "／CWM " + Number(c.cwm_wave_m).toFixed(2) + "m" : ""));
+  /* 表示統一 (2026-12-22): 波高は補正式 (2026-12採用版) の値を主にし、CWM を併記。生値は出さない */
+  const fwChip = clFormulaWave(c.wave_height_m, c.wind_dir, c.wind_speed_kmh);
+  if (fwChip != null) add("波高", fwChip.toFixed(2) + "m" + (c.cwm_wave_m != null ? "／CWM " + Number(c.cwm_wave_m).toFixed(2) + "m" : ""));
   else if (c.cwm_wave_m != null) add("CWM", Number(c.cwm_wave_m).toFixed(2) + "m");
   if (c.water_temp_c != null) {
     let t = Number(c.water_temp_c).toFixed(1) + "℃";
@@ -2007,7 +2022,7 @@ function renderDiary() {
     }
   }
   if (!list.length) html += '<p class="note">まだ記録がありません。</p>';
-  html += '<p class="note" style="margin-top:var(--sp-4)">※ 満干潮・潮相は車力漁港・十三湖河口付近の推算に基づく計算上の目安です。うねり・水温はOpen-Meteoのモデル値です。うねりの強さは高さ×周期から判定しています。</p>';
+  html += '<p class="note" style="margin-top:var(--sp-4)">※ 満干潮・潮相は車力漁港・十三湖河口付近の推算に基づく計算上の目安です。波高は補正式（2026-12採用版）による表示値で、CWMは実測の日平均です。うねり・水温はOpen-Meteoのモデル値です。うねりの強さは高さ×周期から判定しています。</p>';
   el.innerHTML = html;
   el.querySelectorAll("[data-sea-toggle]").forEach(b => b.addEventListener("click", () => {
     const t = $("sea-" + b.dataset.seaToggle);
@@ -2377,7 +2392,7 @@ function statSectionHtml(id, S, multi) {
     case "waveBand": {
       let h = '<div class="scroll-x"><table><tr><th>波高帯</th><th class="num">匹数</th><th class="num">釣れた日</th><th class="num">ボウズ日</th><th class="num">CWM匹数</th><th class="num">CWM釣れた日</th><th class="num">CWMボウズ日</th></tr>' +
         S.waveBand.map((r, i) => "<tr><td>" + esc(r.label) + "（" + CL_WAVE_SUBS[i] + "）</td><td class='num'>" + r.count + "</td><td class='num'>" + r.days + "</td><td class='num'>" + r.blankDays + "</td><td class='num'>" + r.cwmCount + "</td><td class='num'>" + r.cwmDays + "</td><td class='num'>" + r.cwmBlankDays + "</td></tr>").join("") + "</table></div>" +
-        '<p class="note" style="margin-top:8px">波高の帯集計（波高帯・風向き×波高・よく釣れた帯）は補正式（2026-12採用版）による値で数えています。CWMは実測のままです。</p>';
+        '<p class="note" style="margin-top:8px">波高の帯集計（波高帯・風向き×波高・よく釣れた帯）と平均波高は補正式（2026-12採用版）による値です。CWMは実測のままです。</p>';
       if (S.waveSpecies.length) h += '<p class="note" style="margin-top:8px">' + S.waveSpecies.map(w =>
         esc(w.species) + "：平均波高 " + (w.avgWaveM != null ? w.avgWaveM.toFixed(2) + "m" : "—") + "／CWM平均 " + (w.avgCwmM != null ? w.avgCwmM.toFixed(3) + "m" : "—") + "／よく釣れた帯 " + (w.bestBand || "—")).join("<br>") + "</p>";
       return h;
@@ -2407,7 +2422,7 @@ function seaCompareHtml() {
   const caught = DATA.classes.filter(r => r.category === "flat" || r.category === "other").map(r => r.class_date);
   const blank = DATA.classes.filter(r => r.category === "blank" || r.category === "soge").map(r => r.class_date);
   const agg = (days, fn) => { const vs = days.map(d => { const r = dsMap.get(d); return r ? fn(r) : null; }).filter(v => v != null); return vs.length ? { avg: vs.reduce((a, b) => a + b, 0) / vs.length, n: vs.length } : null; };
-  const cw = agg(caught, r => r.wave_height_m), bw = agg(blank, r => r.wave_height_m);
+  const cw = agg(caught, r => clFormulaWave(r.wave_height_m, r.wind_dir, r.wind_speed_kmh)), bw = agg(blank, r => clFormulaWave(r.wave_height_m, r.wind_dir, r.wind_speed_kmh));
   const ct = agg(caught, r => r.water_temp_c), bt = agg(blank, r => r.water_temp_c);
   const cc = agg(caught, r => r.cwm_wave_avg_m), bc = agg(blank, r => r.cwm_wave_avg_m);
   const f2 = (v) => v != null ? v.toFixed(2) : "—";
