@@ -6,6 +6,13 @@
 <meta name="theme-color" content="#0A1720">
 <script>(function(){var t="dark";try{var p=JSON.parse(localStorage.getItem("catchlog-local-prefs")||"{}");if(p.theme==="light")t="light";}catch(e){}document.documentElement.dataset.theme=t;if(t==="light"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content","#E9EFF1");}})();</script>
 <title>CATCHLOG</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CATCHLOG">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -494,6 +501,9 @@ body.field .badge.rec{background:color-mix(in srgb, var(--ok) 7%, transparent)}
   padding:7px 5px; color:var(--ink-sub); background:var(--surface); white-space:nowrap;
 }
 .sea-chip b{color:var(--ink); font-weight:900}
+/* stage6j: 満潮・干潮チップは横幅いっぱいに広げ、折り返しは極値 (.tw) の境界だけで起こす */
+.sea-chip.wide{display:block; white-space:normal; line-height:1.55; margin-top:6px}
+.sea-chip .tw{white-space:nowrap}
 .card-actions{display:flex; gap:var(--sp-2); margin-top:var(--sp-3); flex-wrap:wrap}
 .toggle-link{
   appearance:none; background:none; border:none; color:var(--shu-deep); font-size:13px; font-weight:700;
@@ -831,6 +841,15 @@ body.is-loading #view-diary:empty::after{
     <div id="layerBody"></div>
     <p class="note" style="margin-top:var(--sp-3)">ソゲは、年別申告とカウントページの記録が二重に数えられないよう、カウントページにソゲの記録がある年はそちらの合計を使います。</p>
     <button class="btn primary" id="layerClose" style="margin-top:var(--sp-4)">閉じる</button>
+  </div>
+</div>
+
+<!-- ホーム画面に追加の案内シート (stage6j: beforeinstallprompt が無い環境向け) -->
+<div id="installModal" class="modal-bg hidden">
+  <div class="modal">
+    <span class="reg">Install</span><h2>ホーム画面に追加</h2>
+    <div id="installHowto"></div>
+    <button class="btn primary" id="installClose" style="margin-top:var(--sp-4)">閉じる</button>
   </div>
 </div>
 
@@ -1583,16 +1602,21 @@ function hasSea(c) {
      (流れの向かう先の方位角)。TIDEREAD と同じ変数・同じグリッド・同じ時刻。
    - 降水確率: 予報 API の precipitation_probability。JMA seamless には無い
      変数で、TIDEREAD 本番も GFS seamless を併用しているため models=gfs_seamless。
-   - 日の出・日の入り: 予報 API の daily=sunrise,sunset (TIDEREAD 本番と同じ取得方法)。 */
+   - 日の出・日の入り: 予報 API の daily=sunrise,sunset (TIDEREAD 本番と同じ取得方法)。
+   - 海面更正気圧 (stage6j): 満潮・干潮の気圧補正用。前日〜翌日の hourly=pressure_msl を
+     models=jma_seamless で取る (TIDEREAD 本番の気圧系列と同じモデル・同じ変数)。 */
 async function fetchTodayExtras(date, hour) {
-  const out = { current_dir: null, current_vel_kmh: null, precip_prob: null, sunrise: null, sunset: null };
+  const out = { current_dir: null, current_vel_kmh: null, precip_prob: null, sunrise: null, sunset: null, pressure: null };
   const mUrl = "https://marine-api.open-meteo.com/v1/marine?latitude=" + GRID.lat + "&longitude=" + GRID.lon +
     "&hourly=ocean_current_velocity,ocean_current_direction&timezone=Asia%2FTokyo&start_date=" + date + "&end_date=" + date;
   const wUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + GRID.lat + "&longitude=" + GRID.lon +
     "&hourly=precipitation_probability&daily=sunrise,sunset&models=gfs_seamless&timezone=Asia%2FTokyo&start_date=" + date + "&end_date=" + date;
-  const [m, w] = await Promise.all([
+  const pUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + GRID.lat + "&longitude=" + GRID.lon +
+    "&hourly=pressure_msl&models=jma_seamless&timezone=Asia%2FTokyo&start_date=" + clAddDays(date, -1) + "&end_date=" + clAddDays(date, 1);
+  const [m, w, pj] = await Promise.all([
     fetch(mUrl).then(r => r.ok ? r.json() : null).catch(() => null),
-    fetch(wUrl).then(r => r.ok ? r.json() : null).catch(() => null)
+    fetch(wUrl).then(r => r.ok ? r.json() : null).catch(() => null),
+    fetch(pUrl).then(r => r.ok ? r.json() : null).catch(() => null)
   ]);
   if (m && m.hourly) {
     const i = hourIdx(m.hourly.time, date, hour);
@@ -1614,7 +1638,111 @@ async function fetchTodayExtras(date, hour) {
       }
     }
   }
+  if (pj && pj.hourly && pj.hourly.time && pj.hourly.pressure_msl) {
+    out.pressure = { times: pj.hourly.time, values: pj.hourly.pressure_msl };
+  }
   return out;
+}
+
+/* ---------- stage6j: 満潮・干潮 (潮時エンジン) ----------
+   WEB版 TIDEREAD 本番の難読化ブロック内の調和モデルを、実行時の入出力
+   サンプリング + 静的解析で同定し、読み取り可能な形で再実装したもの。
+   本番の実描画との突き合わせ: 24日分・88極値で表示 (分・cm) が全件一致、
+   浮動小数の生値でも最大差 時刻 1.7e-10 分 / 潮位 1.9e-12 cm
+   (検証記録: stage6j-report.md)。
+   モデル (地点は CATCHLOG が使う車力沖グリッドの地点条件):
+     h(t) = C + Σk [ a_k・cos(ω_k・t) + b_k・sin(ω_k・t) ] + (1013 − p(t))
+     t = 2025-01-01 00:00 (地方時) からの時間 (h)、p(t) = 海面更正気圧 (hPa)
+     を毎時値から線形補間。気圧が範囲外・欠けの所は補正なし (本番と同じ)。
+     効いている分潮は M2・S2・K1・O1 の4つだけ (他の分潮の振幅は 0)。
+   極値の求め方も本番どおり: 5分間隔でサンプリング → 符号変化で検出 →
+   3点放物線で頂点を補間 → 60分以内かつ高さ差 1cm 未満の極値列は
+   本番のマージ規則で間引く。 */
+const TIDE_C = 0.062385286529132986; /* 平均水面からの定数項 (cm) */
+const TIDE_CONS = [
+  /* [分潮の速さ (度/時), a (cm), b (cm)]  M2 / S2 / K1 / O1 */
+  [28.9841042, -2.4563357864279074, 7.289352081222339],
+  [30.0, -1.5997936780496589, 2.642161464881919],
+  [15.0410686, 4.279387033052538, -0.8901073478025874],
+  [13.9430356, 4.935126597230893, 0.8681842558926903]
+];
+const TIDE_EPOCH_DAY = Date.UTC(2025, 0, 1) / 86400000;
+function tideDayNum(dateStr) {
+  const p = dateStr.split("-");
+  return Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])) / 86400000;
+}
+/* 気圧系列 (毎時) → 任意の (日付, 分) の気圧を線形補間で返す関数。範囲外・欠けは null */
+function tidePressureFn(series) {
+  if (!series || !series.times || !series.times.length) return null;
+  const baseDay = tideDayNum(series.times[0].slice(0, 10));
+  const baseHour = Number(series.times[0].slice(11, 13));
+  return function (dateStr, minute) {
+    const hf = (tideDayNum(dateStr) - baseDay) * 24 + minute / 60 - baseHour;
+    const i = Math.floor(hf), f = hf - i;
+    if (i < 0 || i + 1 >= series.values.length) return null;
+    const v0 = series.values[i], v1 = series.values[i + 1];
+    if (v0 == null || v1 == null) return null;
+    return v0 + (v1 - v0) * f;
+  };
+}
+function tideHeightCm(dateStr, minute, pfn) {
+  const t = (tideDayNum(dateStr) - TIDE_EPOCH_DAY) * 24 + minute / 60;
+  let v = TIDE_C;
+  for (let k = 0; k < TIDE_CONS.length; k++) {
+    const th = TIDE_CONS[k][0] * Math.PI / 180 * t;
+    v += TIDE_CONS[k][1] * Math.cos(th) + TIDE_CONS[k][2] * Math.sin(th);
+  }
+  if (pfn) {
+    const p = pfn(dateStr, minute);
+    if (p != null) v += 1013 - p;
+  }
+  return v;
+}
+function tideHeightAbs(dateStr, absMin, pfn) {
+  const off = Math.floor(absMin / 1440);
+  return tideHeightCm(clAddDays(dateStr, off), absMin - off * 1440, pfn);
+}
+/* その日の満潮・干潮 [{min, type: "high"|"low", height}] を本番と同じ手順で求める */
+function tideExtremaOfDay(dateStr, pfn) {
+  const STEP = 5, vals = [];
+  for (let m = -30; m <= 1470; m += STEP) vals.push(tideHeightAbs(dateStr, m, pfn));
+  const raw = [];
+  for (let i = 1; i < vals.length - 1; i++) {
+    const hm = vals[i - 1], h0 = vals[i], hp = vals[i + 1];
+    const d1 = h0 - hm, d2 = hp - h0;
+    const isMax = d1 > 0 && d2 <= 0, isMin = d1 < 0 && d2 >= 0;
+    if (!isMax && !isMin) continue;
+    const denom = hm - 2 * h0 + hp;
+    const delta = denom !== 0 ? 0.5 * (hm - hp) / denom : 0;
+    const min = -30 + i * STEP + delta * STEP;
+    if (min < 0 || min >= 1440) continue;
+    raw.push({ min: min, type: isMax ? "high" : "low", height: h0 - 0.25 * (hm - hp) * delta });
+  }
+  /* 本番のマージ: 直前の極値から 60 分以内かつ高さ差 1cm 未満なら間引く。
+     同種でより極端な値が来たら差し替える */
+  const out = [];
+  for (const e of raw) {
+    const last = out[out.length - 1];
+    if (last && (e.min - last.min) < 60 && Math.abs(e.height - last.height) < 1) {
+      if (e.type === last.type &&
+          ((e.type === "low" && e.height < last.height) || (e.type === "high" && e.height > last.height))) {
+        out[out.length - 1] = e;
+      }
+      continue;
+    }
+    out.push(e);
+  }
+  return out;
+}
+/* TIDEREAD の表示形式: 時刻は分を切り捨て、潮位は符号付き整数 cm (0 は "0cm") */
+function fmtTideTime(min) {
+  const m = Math.floor(min);
+  return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+}
+function fmtTideCm(h) {
+  const r = Math.round(h);
+  if (r === 0) return "0cm";
+  return (r > 0 ? "+" + r : "−" + (-r)) + "cm";
 }
 
 /* ---------- 現在の海況ヘッダー ---------- */
@@ -1668,10 +1796,19 @@ async function renderToday() {
         const arrow = '<svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true" style="display:inline-block;vertical-align:-1px;margin-right:2px;transform:rotate(' + Math.round(ex.current_dir) + 'deg)"><path d="M12 2 L20 21 L12 16.5 L4 21 Z" fill="currentColor"/></svg>';
         d.push(arrow + esc("海流 " + (windLabel(ex.current_dir) || "") + " " + ex.current_vel_kmh.toFixed(1) + "km/h"));
       } else d.push(esc("海流 —"));
+      /* stage6j: 満潮・干潮。TIDEREAD 海況パネルのメトリクス順で海流の次。
+         気圧系列が取れた時だけ計算し、横幅いっぱいのチップに極値単位で出す。
+         取れなければ他の項目と同じ欠け表示にする (推算は混ぜない)。 */
+      const pfn = tidePressureFn(ex.pressure);
+      const tideExt = pfn ? tideExtremaOfDay(todayJST(), pfn) : [];
+      if (tideExt.length) {
+        const units = tideExt.map(e => '<span class="tw">' + esc((e.type === "high" ? "満 " : "干 ") + fmtTideTime(e.min) + " " + fmtTideCm(e.height)) + "</span>");
+        d.push({ wide: '<span class="tw">満潮・干潮</span> ' + units.join(" ／ ") });
+      } else d.push(esc("満潮・干潮 —"));
       if (ex.sunrise && ex.sunset) d.push(esc("日の出 " + ex.sunrise + "／日の入り " + ex.sunset));
       else d.push(esc("日の出・日の入り —"));
       if (document.body.classList.contains("field") && todaySeaFetchedAt) d.push(esc("取得 " + String(todaySeaFetchedAt.getUTCHours()).padStart(2, "0") + ":" + String(todaySeaFetchedAt.getUTCMinutes()).padStart(2, "0")));
-      detail.innerHTML = d.map(x => '<span class="sea-chip">' + x + "</span>").join(" ");
+      detail.innerHTML = d.map(x => typeof x === "string" ? '<span class="sea-chip">' + x + "</span>" : '<span class="sea-chip wide">' + x.wide + "</span>").join(" ");
       detail.classList.toggle("hidden", !todayDetailOpen);
     } catch (e) {
       line.textContent = "現在の海況：取得できませんでした";
@@ -1740,6 +1877,8 @@ $("todayToggle").addEventListener("click", () => {
 });
 $("layerClose").addEventListener("click", () => $("layerModal").classList.add("hidden"));
 $("layerModal").addEventListener("click", (e) => { if (e.target === $("layerModal")) $("layerModal").classList.add("hidden"); });
+$("installClose").addEventListener("click", () => $("installModal").classList.add("hidden"));
+$("installModal").addEventListener("click", (e) => { if (e.target === $("installModal")) $("installModal").classList.add("hidden"); });
 </script>
 
 <script>
@@ -2599,6 +2738,12 @@ function renderSettings() {
     '<div class="field"><label>匹数</label><input type="number" id="sgNewCount" min="0" step="1"></div>' +
     '<div class="narrow"><button class="btn" id="sgAdd">年を追加</button></div></div>' +
     '<p class="note">内訳（サーフ＋堤防）が匹数を超えると保存できません。</p></div></section>';
+  if (!clIsStandalone()) {
+    html += '<section><h3 data-reg="App">アプリ</h3><div class="card">' +
+      '<div class="switch-row"><div class="txt"><div class="t">ホーム画面に追加</div><div class="d">ホーム画面から全画面で開けるようになります</div></div>' +
+      '<button class="btn small" id="installBtn" style="flex:0 0 auto">追加する</button></div>' +
+      "</div></section>";
+  }
   html += '<section><h3 data-reg="About">このアプリについて</h3><div class="card"><p class="note">' +
     "記録はSupabaseに保存され、スペース版CATCHLOGとデータを共有しています。表示設定の一部はサーバーに保存され、端末を変えても引き継がれます（この端末だけの設定は端末に保存）。<br>" +
     "釣果 " + DATA.catches.length + "件／簡易カウント " + DATA.simple.length + "件／釣行日分類 " + DATA.classes.length + "日／海況キャッシュ " + DATA.daySea.length + "日分。<br>" +
@@ -2614,6 +2759,14 @@ function renderSettings() {
   on("swTotal", (v) => { localPrefs.showTotal = v; saveLocalPrefs(); renderToday(); });
   on("swSoge", (v) => { localPrefs.includeSoge = v; saveLocalPrefs(); });
   on("swCountTrip", (v) => { localPrefs.countTrip = v; saveLocalPrefs(); });
+  const installBtn = $("installBtn");
+  if (installBtn) installBtn.addEventListener("click", async () => {
+    if (clInstallPrompt) {
+      clInstallPrompt.prompt();
+      try { await clInstallPrompt.userChoice; } catch (e) {}
+      clInstallPrompt = null;
+    } else openInstallSheet();
+  });
   el.querySelectorAll("[data-soge-save]").forEach(b => b.addEventListener("click", async () => {
     const id = b.dataset.sogeSave, msg = $("sgMsg");
     const count = Number($("sg-count-" + id).value);
@@ -2632,6 +2785,31 @@ function renderSettings() {
     await api("soge_reports", { method: "POST", body: JSON.stringify({ owner_id: USER_ID, report_year: y, fish_count: n }) });
     await loadAll(); renderSettings(); renderTotalsLine();
   });
+}
+
+/* ---------- stage6j: ホーム画面への追加 (PWA インストール) ----------
+   設定画面の「追加する」ボタンから使う。beforeinstallprompt が使える環境
+   (Android / デスクトップの Chrome 等) ではブラウザのインストール確認を
+   そのまま呼び、使えない環境 (iOS Safari 等) では手順案内のシートを出す。
+   既にインストール済み (standalone 表示) の時は設定にボタンを出さない。 */
+let clInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); clInstallPrompt = e; });
+window.addEventListener("appinstalled", () => { clInstallPrompt = null; if (currentView === "settings") renderSettings(); });
+function clIsStandalone() {
+  return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+}
+function openInstallSheet() {
+  const ua = navigator.userAgent || "";
+  let html;
+  if (/iPhone|iPad|iPod/.test(ua)) {
+    html = '<p class="note">Safari の共有ボタン（四角に上向き矢印のマーク）を押して、「ホーム画面に追加」を選んでください。追加すると、ホーム画面のアイコンから全画面で開けます。</p>';
+  } else if (/Android/.test(ua)) {
+    html = '<p class="note">ブラウザのメニュー（右上の ⋮）を開いて、「アプリをインストール」または「ホーム画面に追加」を選んでください。追加すると、ホーム画面のアイコンから全画面で開けます。</p>';
+  } else {
+    html = '<p class="note">ブラウザのアドレスバーの右端にあるインストールのアイコンか、メニューの「アプリをインストール」を選んでください。</p>';
+  }
+  $("installHowto").innerHTML = html;
+  $("installModal").classList.remove("hidden");
 }
 
 /* ---------- 認証 ---------- */
