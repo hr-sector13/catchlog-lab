@@ -858,7 +858,7 @@ body.is-loading #view-diary:empty::after{
 /* ================================================================
    CATCHLOG 計算エンジン (純粋関数: Node でも検証可能)
    - 潮名・月齢: 天文計算 (朔望月 29.530588853日, 基準新月 2000-01-06 18:14 UTC)
-     潮名の境界はスペース版の実データ121件に当てはめて検証済み
+     潮名の境界は釣り天気.jp 車力漁港の実表示60日から推定 (2026-12採用)
    - 日の出・日の入り: NOAA 太陽計算 (車力沖グリッド)
    - 潮相・満干潮はスペース版の調和モデルが読み取れないため、WEB入力分は空欄
    ================================================================ */
@@ -874,20 +874,24 @@ function clMoonAge(dateStr, timeStr) {
   const age = ((ms - CL_EPOCH_MS) / 86400000) % CL_SYNODIC;
   return age < 0 ? age + CL_SYNODIC : age;
 }
+/* 潮名の境界 (2026-12採用): 釣り天気.jp 車力漁港の実表示60日分
+   (2026-12-01〜2027-01-29) から推定した境界に差し替え。
+   月齢は clMoonAge の20:00 JST基準。実表示60/60を再現する。
+   経緯: tide-name-align-report.md / tide-name-align-impl-report.md */
 function clTideName(age) {
   if (age == null) return null;
   const a = age % CL_SYNODIC;
-  if (a < 1.95 || a >= 28.75) return "大潮";
-  if (a < 4.9) return "中潮";
-  if (a < 8.15) return "小潮";
-  if (a < 9.55) return "長潮";
-  if (a < 10.0) return "若潮";
-  if (a < 13.55) return "中潮";
-  if (a < 17.0) return "大潮";
-  if (a < 20.05) return "中潮";
-  if (a < 22.1) return "小潮";
-  if (a < 23.9) return "長潮";
-  if (a < 25.2) return "若潮";
+  if (a < 1.75 || a >= 27.28) return "大潮";
+  if (a < 5.75) return "中潮";
+  if (a < 8.75) return "小潮";
+  if (a < 9.75) return "長潮";
+  if (a < 10.75) return "若潮";
+  if (a < 12.75) return "中潮";
+  if (a < 16.75) return "大潮";
+  if (a < 20.75) return "中潮";
+  if (a < 23.28) return "小潮";
+  if (a < 24.28) return "長潮";
+  if (a < 25.28) return "若潮";
   return "中潮";
 }
 function clMoonBand(age) {
