@@ -1038,6 +1038,21 @@ function clWaveBand(v) {
   if (v < 1.5) return "1.2–1.5m";
   return "1.5m〜";
 }
+/* ---------- 波高の補正式 (係数版: 2026-12採用版) ----------
+   予測波高 = max( 0.0534 + 0.9397 × om波高 + 0.0341 × W , 0.20 )
+   W = −風速(m/s) × sin(風向rad)。風向は「風が来る方角」で16方位ラベル→中心角。
+   風の記録が無い場合は風項0。表示・計算の変換専用で、保存値 (生波高・CWM) は書き換えない。 */
+const CL_FORMULA_WAVE = { version: "2026-12採用版", intercept: 0.0534, omCoef: 0.9397, windCoef: 0.0341, floor: 0.20 };
+function clFormulaWave(waveM, windDirLabel, windSpeedKmh) {
+  if (waveM == null || isNaN(Number(waveM))) return null;
+  let w = 0;
+  const idx = windDirLabel ? WIND16.indexOf(windDirLabel) : -1;
+  if (idx >= 0 && windSpeedKmh != null && !isNaN(Number(windSpeedKmh))) {
+    w = -(Number(windSpeedKmh) / 3.6) * Math.sin((idx * 22.5) * Math.PI / 180);
+  }
+  const f = CL_FORMULA_WAVE;
+  return Math.max(f.intercept + f.omCoef * Number(waveM) + f.windCoef * w, f.floor);
+}
 const CL_WAVE_BANDS = ["〜0.3m", "0.3–0.6m", "0.6–0.9m", "0.9–1.2m", "1.2–1.5m", "1.5m〜"];
 const CL_WAVE_SUBS = ["凪", "小波", "波あり", "荒れ気味", "時化入口", "時化"];
 function clAddDays(dateStr, n) {
@@ -2175,6 +2190,8 @@ function renderCalendar() {
     const totalFish = catches.length + simps.reduce((s, r) => s + r.fish_count, 0);
     const cls = classMap.get(date);
     const wave = ds ? ds.wave_height_m : null;
+    /* 表示用の波高は補正式 (2026-12採用版) の値。時化判定は従来どおり CWM 日平均 (無い日は生波高) で、式は混ぜない */
+    const waveDisp = ds ? clFormulaWave(ds.wave_height_m, ds.wind_dir, ds.wind_speed_kmh) : null;
     const cwm = ds ? ds.cwm_wave_avg_m : null;
     const isPast = date < today;
     const shike = isPast ? (cwm != null ? cwm >= 1.2 : (wave != null && wave >= 1.2)) : (wave != null && wave >= 1.2);
@@ -2196,16 +2213,16 @@ function renderCalendar() {
     const spNames = [...new Set(catches.map(c => c.species).concat(simps.map(r => r.species)))].slice(0, 2).map(s => '<span class="spn">' + esc(s) + "</span>").join("・");
     cells += '<div class="cal-cell ' + clsName + (totalFish > 0 ? " has-catch" : "") + (date === today ? " today" : "") + '"' + (totalFish > 0 ? ' data-day="' + date + '"' : "") + ">" +
       '<div><span class="dn">' + d + "</span>" + (ds && ds.tide_name ? '<span class="tide' + (ds.tide_name === "大潮" ? " big" : "") + '">' + ds.tide_name + "</span>" : "") + "</div>" +
-      (ds ? '<div class="sea">' + (wave != null ? '<span class="sc">波' + Number(wave).toFixed(1) + "m</span>" : "") + (cwm != null ? ' <span class="sc cwm">CWM' + Number(cwm).toFixed(1) + "</span>" : "") + (windTxt ? "<br>" + windTxt : "") + (ds.water_temp_c != null ? '<br><span class="sc">水温</span> <span class="sc">' + Number(ds.water_temp_c).toFixed(1) + "℃</span>" : "") + "</div>" : "") +
+      (ds ? '<div class="sea">' + (waveDisp != null ? '<span class="sc">波' + Number(waveDisp).toFixed(1) + "m</span>" : "") + (cwm != null ? ' <span class="sc cwm">CWM' + Number(cwm).toFixed(1) + "</span>" : "") + (windTxt ? "<br>" + windTxt : "") + (ds.water_temp_c != null ? '<br><span class="sc">水温</span> <span class="sc">' + Number(ds.water_temp_c).toFixed(1) + "℃</span>" : "") + "</div>" : "") +
       (totalFish > 0 ? '<div><span class="pill">' + totalFish + '匹</span></div><div class="sp-names">' + spNames + "</div>" : (label ? '<div class="day-label">' + label + "</div>" : "")) +
       "</div>";
   }
   el.innerHTML =
     '<div class="cal-nav"><button class="btn" id="calPrev">‹ 前月</button><span class="ym">' + yy + "年" + mm + '月</span><button class="btn" id="calThis">今月</button><button class="btn" id="calNext">次月 ›</button></div>' +
-    '<div class="legend"><span><span class="sw" style="background:color-mix(in srgb, var(--umi) 45%, transparent)"></span>時化（波高1.2m以上）</span><span><span class="sw" style="background:color-mix(in srgb, var(--prob-mid) 50%, transparent)"></span>水温26℃以上</span><span>過去日はCWMの日平均で判定</span></div>' +
+    '<div class="legend"><span><span class="sw" style="background:color-mix(in srgb, var(--umi) 45%, transparent)"></span>時化（波高1.2m以上）</span><span><span class="sw" style="background:color-mix(in srgb, var(--prob-mid) 50%, transparent)"></span>水温26℃以上</span><span>過去日はCWMの日平均で判定</span><span>波高は補正式（2026-12採用版）による表示値</span></div>' +
     '<div class="cal-grid" style="margin-top:var(--sp-3)">' + cells + "</div>" +
     '<details class="howto"><summary>カレンダーの見方</summary><div class="body">' +
-    "・日付の下は、その日の潮名（大潮は金色）、波高、CWM（京都大学の波高データの日平均）、風向きと風速、水温です。<br>" +
+    "・日付の下は、その日の潮名（大潮は金色）、波高、CWM（京都大学の波高データの日平均）、風向きと風速、水温です。波高はモデルの波高と風から補正した式（2026-12採用版）の値を表示しています。CWMは実測の日平均そのままです。<br>" +
     "・青い日は釣果があった日で、匹数と魚種が出ます。タップするとその日の日記だけを表示します。<br>" +
     "・「他魚種」はフラットフィッシュ以外の魚種だけが釣れた日、「無」は釣行して釣果がなかった日です。<br>" +
     "・青い帯は時化（波高1.2m以上）の日、赤い帯は水温26℃以上の日です。両方に当てはまる日は斜めに2色になります。過去の日はCWMの日平均で時化を判定します。<br>" +
