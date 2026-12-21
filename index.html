@@ -1574,6 +1574,49 @@ function hasSea(c) {
   return c.wave_height_m != null || c.water_temp_c != null || c.wind_speed_kmh != null || c.swell_height_m != null;
 }
 
+/* ---------- stage6i: 現在の海況カード専用の追加取得 ----------
+   TIDEREAD 海況パネルの残り項目 (海流・降水確率・日の出/日の入り) を、
+   このカードのためだけに取る。fetchSeaFor / fetchSeaBundle は記録フォーム・
+   日記詳細と共用なので変えない。取れない項目は null のまま返し、
+   カード側で項目ごとに欠け表示にする (カード全体は落とさない)。
+   - 海流: Marine API の ocean_current_velocity (km/h) / ocean_current_direction
+     (流れの向かう先の方位角)。TIDEREAD と同じ変数・同じグリッド・同じ時刻。
+   - 降水確率: 予報 API の precipitation_probability。JMA seamless には無い
+     変数で、TIDEREAD 本番も GFS seamless を併用しているため models=gfs_seamless。
+   - 日の出・日の入り: 予報 API の daily=sunrise,sunset (TIDEREAD 本番と同じ取得方法)。 */
+async function fetchTodayExtras(date, hour) {
+  const out = { current_dir: null, current_vel_kmh: null, precip_prob: null, sunrise: null, sunset: null };
+  const mUrl = "https://marine-api.open-meteo.com/v1/marine?latitude=" + GRID.lat + "&longitude=" + GRID.lon +
+    "&hourly=ocean_current_velocity,ocean_current_direction&timezone=Asia%2FTokyo&start_date=" + date + "&end_date=" + date;
+  const wUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + GRID.lat + "&longitude=" + GRID.lon +
+    "&hourly=precipitation_probability&daily=sunrise,sunset&models=gfs_seamless&timezone=Asia%2FTokyo&start_date=" + date + "&end_date=" + date;
+  const [m, w] = await Promise.all([
+    fetch(mUrl).then(r => r.ok ? r.json() : null).catch(() => null),
+    fetch(wUrl).then(r => r.ok ? r.json() : null).catch(() => null)
+  ]);
+  if (m && m.hourly) {
+    const i = hourIdx(m.hourly.time, date, hour);
+    if (i >= 0) {
+      if (m.hourly.ocean_current_velocity && m.hourly.ocean_current_velocity[i] != null) out.current_vel_kmh = r1(m.hourly.ocean_current_velocity[i]);
+      if (m.hourly.ocean_current_direction && m.hourly.ocean_current_direction[i] != null) out.current_dir = m.hourly.ocean_current_direction[i];
+    }
+  }
+  if (w) {
+    if (w.hourly && w.hourly.precipitation_probability) {
+      const i = hourIdx(w.hourly.time, date, hour);
+      if (i >= 0 && w.hourly.precipitation_probability[i] != null) out.precip_prob = w.hourly.precipitation_probability[i];
+    }
+    if (w.daily && w.daily.time) {
+      const di = w.daily.time.indexOf(date);
+      if (di >= 0) {
+        if (w.daily.sunrise && w.daily.sunrise[di]) out.sunrise = String(w.daily.sunrise[di]).slice(11, 16);
+        if (w.daily.sunset && w.daily.sunset[di]) out.sunset = String(w.daily.sunset[di]).slice(11, 16);
+      }
+    }
+  }
+  return out;
+}
+
 /* ---------- 現在の海況ヘッダー ---------- */
 let todaySeaFetchedAt = null;
 async function renderToday() {
@@ -1585,6 +1628,7 @@ async function renderToday() {
       const now = new Date(Date.now() + 9 * 3600 * 1000);
       const hh = String(now.getUTCHours()).padStart(2, "0") + ":00";
       const sea = await fetchSeaFor(todayJST(), hh);
+      const ex = await fetchTodayExtras(todayJST(), parseInt(hh, 10));
       todaySeaFetchedAt = now;
       const age = clMoonAge(todayJST(), null);
       /* stage6h: 項目構成を TIDEREAD 海況パネルの組み立てに合わせる。
@@ -1603,16 +1647,31 @@ async function renderToday() {
         if (marine && marine.hourly) { const vs = marine.hourly.wave_height.filter(v => v != null); if (vs.length) maxTxt = "最大 " + Math.max(...vs).toFixed(2) + "m"; }
       } catch (e) {}
       if (maxTxt) parts.push(maxTxt);
+      /* stage6i: CWM は day_sea (読み取り済み) の当日行の日平均有義波高。
+         日記詳細と同じ「CWM 0.59m」表記 (小数2桁)。まだ値が無い日は捏造せず「—」。 */
+      const dsToday = dsMap.get(todayJST());
+      const cwmToday = dsToday ? dsToday.cwm_wave_avg_m : null;
+      parts.push("CWM " + (cwmToday != null ? Number(cwmToday).toFixed(2) + "m" : "—"));
       /* stage6c: 項目ごとに .today-it で包み、折り返しは項目の境界だけで起こす */
       if (parts.length) line.innerHTML = "現在の海況：" + parts.map(p => '<span class="today-it">' + esc(p) + "</span>").join(" ・ ");
       else line.textContent = "現在の海況：取得できませんでした";
+      /* stage6i: チップは TIDEREAD 海況パネルのメトリクス順
+         (風 → 水温 → 気圧 → 降水確率 → 気温 → 海流 → 日の出・日の入り)。
+         d には esc 済みの HTML を入れる (海流チップだけ矢印 SVG を含むため)。 */
       const d = [];
-      if (sea.wind_dir) d.push("風 " + sea.wind_dir + (sea.wind_speed_kmh != null ? " " + (sea.wind_speed_kmh / 3.6).toFixed(1) + "m/s" : ""));
-      if (sea.water_temp_c != null) d.push("水温 " + sea.water_temp_c.toFixed(1) + "℃");
-      if (sea.pressure_hpa != null) d.push("気圧 " + sea.pressure_hpa.toFixed(1) + "hPa");
-      if (sea.air_temp_c != null) d.push("気温 " + sea.air_temp_c.toFixed(1) + "℃");
-      if (document.body.classList.contains("field") && todaySeaFetchedAt) d.push("取得 " + String(todaySeaFetchedAt.getUTCHours()).padStart(2, "0") + ":" + String(todaySeaFetchedAt.getUTCMinutes()).padStart(2, "0"));
-      detail.innerHTML = d.map(x => '<span class="sea-chip">' + esc(x) + "</span>").join(" ");
+      if (sea.wind_dir) d.push(esc("風 " + sea.wind_dir + (sea.wind_speed_kmh != null ? " " + (sea.wind_speed_kmh / 3.6).toFixed(1) + "m/s" : "")));
+      if (sea.water_temp_c != null) d.push(esc("水温 " + sea.water_temp_c.toFixed(1) + "℃"));
+      if (sea.pressure_hpa != null) d.push(esc("気圧 " + sea.pressure_hpa.toFixed(1) + "hPa"));
+      d.push(esc("降水確率 " + (ex.precip_prob != null ? Math.round(ex.precip_prob) + "%" : "—%")));
+      if (sea.air_temp_c != null) d.push(esc("気温 " + sea.air_temp_c.toFixed(1) + "℃"));
+      if (ex.current_vel_kmh != null && ex.current_dir != null) {
+        const arrow = '<svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true" style="display:inline-block;vertical-align:-1px;margin-right:2px;transform:rotate(' + Math.round(ex.current_dir) + 'deg)"><path d="M12 2 L20 21 L12 16.5 L4 21 Z" fill="currentColor"/></svg>';
+        d.push(arrow + esc("海流 " + (windLabel(ex.current_dir) || "") + " " + ex.current_vel_kmh.toFixed(1) + "km/h"));
+      } else d.push(esc("海流 —"));
+      if (ex.sunrise && ex.sunset) d.push(esc("日の出 " + ex.sunrise + "／日の入り " + ex.sunset));
+      else d.push(esc("日の出・日の入り —"));
+      if (document.body.classList.contains("field") && todaySeaFetchedAt) d.push(esc("取得 " + String(todaySeaFetchedAt.getUTCHours()).padStart(2, "0") + ":" + String(todaySeaFetchedAt.getUTCMinutes()).padStart(2, "0")));
+      detail.innerHTML = d.map(x => '<span class="sea-chip">' + x + "</span>").join(" ");
       detail.classList.toggle("hidden", !todayDetailOpen);
     } catch (e) {
       line.textContent = "現在の海況：取得できませんでした";
