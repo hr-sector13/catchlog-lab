@@ -1269,24 +1269,25 @@ function clComputeStats(data, filters, opts) {
     const e = flow.get(k); e.count++; e.days.add(c.catch_date);
   }
   out.swellFlow = [...flow.values()].map(e => ({ from: e.from, to: e.to, count: e.count, days: e.days.size }));
-  // 風向き×波高
+  // 風向き×波高 (帯付けの入力は補正式 (2026-12採用版) の波高。記録の生波高は変えない)
   const ww = new Map();
   for (const c of diary) {
     const g = clWindGroup(c.wind_dir); if (!g || c.wave_height_m == null) continue;
-    const wb = c.wave_height_m < 0.5 ? "0.5m未満" : c.wave_height_m < 1.0 ? "0.5〜1.0m" : c.wave_height_m < 1.5 ? "1.0〜1.5m" : "1.5m以上";
+    const fw = clFormulaWave(c.wave_height_m, c.wind_dir, c.wind_speed_kmh); if (fw == null) continue;
+    const wb = fw < 0.5 ? "0.5m未満" : fw < 1.0 ? "0.5〜1.0m" : fw < 1.5 ? "1.0〜1.5m" : "1.5m以上";
     if (!ww.has(g)) ww.set(g, { label: g, bands: {} });
     const r = ww.get(g); r.bands[wb] = (r.bands[wb] || 0) + 1;
   }
   out.windWave = ["北寄り", "東寄り", "南寄り", "西寄り"].filter(k => ww.has(k)).map(k => ww.get(k));
-  // 波高帯 (件数=釣果の波高 / 日数=その日の平均波高 / CWM並記)
+  // 波高帯 (件数=釣果の波高 / 日数=その日の平均波高 / CWM並記)。帯付けの入力は補正式 (2026-12採用版) の波高、CWMの列は実測のまま
   const wbSec = CL_WAVE_BANDS.map(b => ({ label: b, count: 0, days: 0, blankDays: 0, cwmCount: 0, cwmDays: 0, cwmBlankDays: 0 }));
   const wbIdx = (v) => CL_WAVE_BANDS.indexOf(clWaveBand(v));
-  for (const c of diary) { if (c.wave_height_m != null) wbSec[wbIdx(c.wave_height_m)].count++; if (c.cwm_wave_m != null) wbSec[wbIdx(c.cwm_wave_m)].cwmCount++; }
+  for (const c of diary) { const fw = clFormulaWave(c.wave_height_m, c.wind_dir, c.wind_speed_kmh); if (fw != null) wbSec[wbIdx(fw)].count++; if (c.cwm_wave_m != null) wbSec[wbIdx(c.cwm_wave_m)].cwmCount++; }
   // 日数: その日の釣果の波高の平均で帯を判定 (波高のない日は最弱帯に入る挙動をスペース版に合わせて再現)
   const dayWaveMap = new Map();
   for (const c of diary) {
     if (!dayWaveMap.has(c.catch_date)) dayWaveMap.set(c.catch_date, []);
-    if (c.wave_height_m != null) dayWaveMap.get(c.catch_date).push(Number(c.wave_height_m));
+    const fw = clFormulaWave(c.wave_height_m, c.wind_dir, c.wind_speed_kmh); if (fw != null) dayWaveMap.get(c.catch_date).push(fw);
   }
   for (const [d, ws] of dayWaveMap) {
     const v = ws.length ? ws.reduce((a, b) => a + b, 0) / ws.length : 0;
@@ -1301,7 +1302,7 @@ function clComputeStats(data, filters, opts) {
   for (const cl of data.classes) {
     if (cl.category !== "blank" || !inRangeD(cl.class_date)) continue;
     const ds = dsMap.get(cl.class_date); if (!ds) continue;
-    if (ds.wave_height_m != null) wbSec[wbIdx(ds.wave_height_m)].blankDays++;
+    const fw = clFormulaWave(ds.wave_height_m, ds.wind_dir, ds.wind_speed_kmh); if (fw != null) wbSec[wbIdx(fw)].blankDays++;
     if (ds.cwm_wave_avg_m != null) wbSec[wbIdx(ds.cwm_wave_avg_m)].cwmBlankDays++;
   }
   out.waveBand = wbSec;
@@ -1327,7 +1328,7 @@ function clComputeStats(data, filters, opts) {
     const arr = diary.filter(c => c.species === sp);
     if (!arr.length) return null;
     const bandCount = {};
-    arr.forEach(c => { if (c.wave_height_m != null) { const b = Math.floor(Number(c.wave_height_m) / 0.3) * 0.3; const k = b.toFixed(1); bandCount[k] = (bandCount[k] || 0) + 1; } });
+    arr.forEach(c => { const fw = clFormulaWave(c.wave_height_m, c.wind_dir, c.wind_speed_kmh); if (fw != null) { const b = Math.floor(fw / 0.3) * 0.3; const k = b.toFixed(1); bandCount[k] = (bandCount[k] || 0) + 1; } });
     let best = null;
     for (const b of Object.keys(bandCount)) if (!best || bandCount[b] > best.n) best = { b: +b, n: bandCount[b] };
     const wv = arr.map(c => Number(c.wave_height_m)).filter(v => !isNaN(v));
@@ -2375,7 +2376,8 @@ function statSectionHtml(id, S, multi) {
     case "windWave": return bandCrossHtml(S.windWave, ["0.5m未満", "0.5〜1.0m", "1.0〜1.5m", "1.5m以上"]);
     case "waveBand": {
       let h = '<div class="scroll-x"><table><tr><th>波高帯</th><th class="num">匹数</th><th class="num">釣れた日</th><th class="num">ボウズ日</th><th class="num">CWM匹数</th><th class="num">CWM釣れた日</th><th class="num">CWMボウズ日</th></tr>' +
-        S.waveBand.map((r, i) => "<tr><td>" + esc(r.label) + "（" + CL_WAVE_SUBS[i] + "）</td><td class='num'>" + r.count + "</td><td class='num'>" + r.days + "</td><td class='num'>" + r.blankDays + "</td><td class='num'>" + r.cwmCount + "</td><td class='num'>" + r.cwmDays + "</td><td class='num'>" + r.cwmBlankDays + "</td></tr>").join("") + "</table></div>";
+        S.waveBand.map((r, i) => "<tr><td>" + esc(r.label) + "（" + CL_WAVE_SUBS[i] + "）</td><td class='num'>" + r.count + "</td><td class='num'>" + r.days + "</td><td class='num'>" + r.blankDays + "</td><td class='num'>" + r.cwmCount + "</td><td class='num'>" + r.cwmDays + "</td><td class='num'>" + r.cwmBlankDays + "</td></tr>").join("") + "</table></div>" +
+        '<p class="note" style="margin-top:8px">波高の帯集計（波高帯・風向き×波高・よく釣れた帯）は補正式（2026-12採用版）による値で数えています。CWMは実測のままです。</p>';
       if (S.waveSpecies.length) h += '<p class="note" style="margin-top:8px">' + S.waveSpecies.map(w =>
         esc(w.species) + "：平均波高 " + (w.avgWaveM != null ? w.avgWaveM.toFixed(2) + "m" : "—") + "／CWM平均 " + (w.avgCwmM != null ? w.avgCwmM.toFixed(3) + "m" : "—") + "／よく釣れた帯 " + (w.bestBand || "—")).join("<br>") + "</p>";
       return h;
