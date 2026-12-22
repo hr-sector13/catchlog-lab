@@ -1688,57 +1688,68 @@ async function fetchTodayExtras(date, hour) {
   return out;
 }
 
-/* ---------- stage6j: 満潮・干潮 (潮時エンジン) ----------
-   WEB版 TIDEREAD 本番の難読化ブロック内の調和モデルを、実行時の入出力
-   サンプリング + 静的解析で同定し、読み取り可能な形で再実装したもの。
-   本番の実描画との突き合わせ: 24日分・88極値で表示 (分・cm) が全件一致、
-   浮動小数の生値でも最大差 時刻 1.7e-10 分 / 潮位 1.9e-12 cm
-   (検証記録: stage6j-report.md)。
-   モデル (地点は CATCHLOG が使う車力沖グリッドの地点条件):
-     h(t) = C + Σk [ a_k・cos(ω_k・t) + b_k・sin(ω_k・t) ] + (1013 − p(t))
-     t = 2025-01-01 00:00 (地方時) からの時間 (h)、p(t) = 海面更正気圧 (hPa)
-     を毎時値から線形補間。気圧が範囲外・欠けの所は補正なし (本番と同じ)。
-     効いている分潮は M2・S2・K1・O1 の4つだけ (他の分潮の振幅は 0)。
-   極値の求め方も本番どおり: 5分間隔でサンプリング → 符号変化で検出 →
-   3点放物線で頂点を補間 → 60分以内かつ高さ差 1cm 未満の極値列は
-   本番のマージ規則で間引く。 */
-const TIDE_C = 0.062385286529132986; /* 平均水面からの定数項 (cm) */
+/* ---------- step2 (ラボ検証中): 満潮・干潮 (潮時エンジン、小泊モデル) ----------
+   小泊 (海上保安庁 書誌742号の調和定数に基づく推算地点。釣り天気.jp
+   車力漁港の表示と完全一致する) の推算値で組み直した調和モデル。
+   2025年の推算曲線でフィットし、未学習の2026年で 波形 MAE 0.44cm /
+   明確な極値の時刻 MAE 3.9分 を確認済み (tide-model-step1-report.md)。
+   モデル:
+     h(t) = Σk f_k(t) [ a_k・cos(ω_k・t + u_k(t)) + b_k・sin(ω_k・t + u_k(t)) ]
+     t = 2025-01-01 00:00 (地方時) からの時間 (h)。天文潮のみ。
+   - 分潮は M2・S2・K2・K1・O1・P1 の6分潮 + Sa・Ssa。Sa・Ssa は小泊の
+     季節水位変動そのもので、季節変動はこの2分潮に一本化する (CATCHLOG の
+     高さ計算に深浦平年値ベース等の別枠の季節項は元々無い。旧エンジンの
+     気圧補正項 (1013 − p) は極値時刻を歪めるため外した)。
+   - 節点補正 f・u は Schureman の式で、ステップ1の Python 実装と同一。
+     N = −Ω、Ω(T) = 125.04452 − 1934.136261・T (度)、T は J2000.0 からの
+     ユリウス世紀。Ω は T の1次関数なので元期の T0 から線形に進める。
+   - 定数項 Z0 = 20.0016cm は小泊の平均水面 (基準面)。表示が平均水面からの
+     相対値 (符号付き cm) という現行仕様に合わせ、ここでは差し引く (実質 0)。
+     極値時刻・干満差には影響しない。
+   - 引数 pfn は旧エンジンとの互換のため残すが、新モデルでは使わない
+     (気圧に依存せず常時計算できる)。
+   極値の求め方は従来どおり: 5分間隔でサンプリング → 符号変化で検出 →
+   3点放物線で頂点を補間 → 60分以内かつ高さ差 1cm 未満はマージ規則で間引く。 */
 const TIDE_CONS = [
-  /* [分潮の速さ (度/時), a (cm), b (cm)]  M2 / S2 / K1 / O1 */
-  [28.9841042, -2.4563357864279074, 7.289352081222339],
-  [30.0, -1.5997936780496589, 2.642161464881919],
-  [15.0410686, 4.279387033052538, -0.8901073478025874],
-  [13.9430356, 4.935126597230893, 0.8681842558926903]
+  /* [速さ (度/時), a (cm), b (cm), 節点補正の種別 ("": 補正なし)] */
+  [28.9841042, -2.71132100613942, 7.52467597492884, "M2"],
+  [30.0, -1.573056507583132, 2.5344563937022566, ""],
+  [30.0821373, 0.08155705598091167, -0.7952384418281463, "K2"],
+  [15.0410686, 3.9182158500419297, -0.7911117459079409, "K1"],
+  [13.9430356, 3.982351300649734, 0.352307564259137, "O1"],
+  [14.9589314, 1.305011224154565, 0.25893681903006555, ""],
+  [0.04106863883746183, -6.034842672662401, -12.631513670748145, ""],
+  [0.08213727767492365, 1.6792023575457968, 1.0903420858481137, ""]
 ];
 const TIDE_EPOCH_DAY = Date.UTC(2025, 0, 1) / 86400000;
+/* 元期 2025-01-01 00:00 JST のユリウス世紀 (ステップ1の Python と同一の算出) */
+const TIDE_T0 = ((Date.UTC(2025, 0, 1) - 9 * 3600 * 1000) / 86400000 + 2440587.5 - 2451545.0) / 36525;
 function tideDayNum(dateStr) {
   const p = dateStr.split("-");
   return Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])) / 86400000;
 }
-/* 気圧系列 (毎時) → 任意の (日付, 分) の気圧を線形補間で返す関数。範囲外・欠けは null */
-function tidePressureFn(series) {
-  if (!series || !series.times || !series.times.length) return null;
-  const baseDay = tideDayNum(series.times[0].slice(0, 10));
-  const baseHour = Number(series.times[0].slice(11, 13));
-  return function (dateStr, minute) {
-    const hf = (tideDayNum(dateStr) - baseDay) * 24 + minute / 60 - baseHour;
-    const i = Math.floor(hf), f = hf - i;
-    if (i < 0 || i + 1 >= series.values.length) return null;
-    const v0 = series.values[i], v1 = series.values[i + 1];
-    if (v0 == null || v1 == null) return null;
-    return v0 + (v1 - v0) * f;
-  };
+/* 節点補正 (f, u[rad]) を時刻 t (h) で返す。種別 "" は補正なし (S2・P1・Sa・Ssa) */
+function tideNodal(kind, t) {
+  if (!kind) return [1, 0];
+  const T = TIDE_T0 + (t / 24) / 36525;
+  const N = -(125.04452 - 1934.136261 * T) * Math.PI / 180;
+  const c1 = Math.cos(N), c2 = Math.cos(2 * N), c3 = Math.cos(3 * N);
+  const s1 = Math.sin(N), s2 = Math.sin(2 * N), s3 = Math.sin(3 * N);
+  const D = Math.PI / 180;
+  if (kind === "M2") return [1.0004 - 0.0373 * c1 + 0.0002 * c2, -2.1 * s1 * D];
+  if (kind === "K2") return [1.0241 + 0.2863 * c1 + 0.0083 * c2 - 0.0015 * c3, (-17.7 * s1 + 0.7 * s2 - 0.1 * s3) * D];
+  if (kind === "K1") return [1.0060 + 0.1150 * c1 - 0.0088 * c2 + 0.0006 * c3, (-8.9 * s1 + 0.7 * s2 - 0.1 * s3) * D];
+  /* O1 */
+  return [1.0089 + 0.1871 * c1 - 0.0147 * c2 + 0.0014 * c3, (10.8 * s1 - 1.3 * s2 + 0.1 * s3) * D];
 }
 function tideHeightCm(dateStr, minute, pfn) {
   const t = (tideDayNum(dateStr) - TIDE_EPOCH_DAY) * 24 + minute / 60;
-  let v = TIDE_C;
+  let v = 0; /* Z0 (20.0016cm) は相対表示のため差し引き済み */
   for (let k = 0; k < TIDE_CONS.length; k++) {
-    const th = TIDE_CONS[k][0] * Math.PI / 180 * t;
-    v += TIDE_CONS[k][1] * Math.cos(th) + TIDE_CONS[k][2] * Math.sin(th);
-  }
-  if (pfn) {
-    const p = pfn(dateStr, minute);
-    if (p != null) v += 1013 - p;
+    const c = TIDE_CONS[k];
+    const fu = tideNodal(c[3], t);
+    const th = c[0] * Math.PI / 180 * t + fu[1];
+    v += fu[0] * (c[1] * Math.cos(th) + c[2] * Math.sin(th));
   }
   return v;
 }
@@ -1853,11 +1864,11 @@ async function renderToday() {
         const arrow = '<svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true" style="display:inline-block;vertical-align:-1px;margin-right:2px;transform:rotate(' + Math.round(ex.current_dir) + 'deg)"><path d="M12 2 L20 21 L12 16.5 L4 21 Z" fill="currentColor"/></svg>';
         d.push(arrow + esc("海流 " + (windLabel(ex.current_dir) || "") + " " + ex.current_vel_kmh.toFixed(1) + "km/h"));
       } else d.push(esc("海流 —"));
-      /* stage6j: 満潮・干潮。TIDEREAD 海況パネルのメトリクス順で海流の次。
-         気圧系列が取れた時だけ計算し、横幅いっぱいのチップに極値単位で出す。
-         取れなければ他の項目と同じ欠け表示にする (推算は混ぜない)。 */
-      const pfn = tidePressureFn(ex.pressure);
-      const tideExt = pfn ? tideExtremaOfDay(todayJST(), pfn) : [];
+      /* 満潮・干潮。TIDEREAD 海況パネルのメトリクス順で海流の次。
+         横幅いっぱいのチップに極値単位で出す。
+         step2 (ラボ): 新エンジン (小泊モデル) は気圧を使わないため、
+         気圧系列の取得成否によらず常時計算する。 */
+      const tideExt = tideExtremaOfDay(todayJST(), null);
       if (tideExt.length) {
         const units = tideExt.map(e => '<span class="tw">' + esc((e.type === "high" ? "満 " : "干 ") + fmtTideTime(e.min) + " " + fmtTideCm(e.height)) + "</span>");
         d.push({ wide: '<span class="tw">満潮・干潮</span> ' + units.join(" ／ ") });
