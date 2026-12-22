@@ -857,42 +857,66 @@ body.is-loading #view-diary:empty::after{
 "use strict";
 /* ================================================================
    CATCHLOG 計算エンジン (純粋関数: Node でも検証可能)
-   - 潮名・月齢: 天文計算 (朔望月 29.530588853日, 基準新月 2000-01-06 18:14 UTC)
-     潮名の境界は釣り天気.jp 車力漁港の実表示60日から推定 (2026-12採用)
+   - 潮名・月齢: 正午月齢版 (タイドリード本番の astro 実装と同一仕様, 2026-12採用)
+     月齢はその日の正午JST時点の実月齢、潮名は月齢の整数帯で判定
    - 日の出・日の入り: NOAA 太陽計算 (車力沖グリッド)
    - 潮相・満干潮はスペース版の調和モデルが読み取れないため、WEB入力分は空欄
    ================================================================ */
 const CL_SYNODIC = 29.530588853;
-const CL_EPOCH_MS = Date.UTC(2000, 0, 6, 18, 14);
 const CL_GRID = { lat: 40.95, lon: 140.29 };
 
-function clMoonAge(dateStr, timeStr) {
-  // JST の date/time を UTC に直して月齢を返す
-  const t = timeStr && /^\d{1,2}:\d{2}/.test(timeStr) ? timeStr.slice(0, 5) : "20:00";
-  const ms = Date.parse(dateStr + "T" + t + ":00+09:00");
-  if (isNaN(ms)) return null;
-  const age = ((ms - CL_EPOCH_MS) / 86400000) % CL_SYNODIC;
-  return age < 0 ? age + CL_SYNODIC : age;
+/* ---------- 潮名・月齢 (正午月齢版, 2026-12採用) ----------
+   タイドリード本番の moonAge / TIDE_NAME_BANDS と同一のアルゴリズム。
+   月齢 = その日の正午JST時点で、直前の朔 (新月) の瞬間からの経過日数。
+   朔の瞬間は太陽・月の黄経差 (符号付き) の符号変化を二分法で求める。
+   潮名は月齢の整数帯: 大潮 29〜2・14〜17 / 中潮 3〜5・10〜13・18〜20・25〜28 /
+   小潮 6〜7・21〜22 / 長潮 8・23 / 若潮 9・24。
+   経緯: tide-name-noon-impl-report.md */
+function clElongDeg(ms) {
+  const n = (ms - Date.UTC(2000, 0, 1, 12, 0, 0)) / 86400000;
+  const rad = Math.PI / 180;
+  const norm = x => (x % 360 + 360) % 360;
+  const g = norm(357.528 + 0.9856003 * n) * rad;
+  const sunLon = norm(280.46 + 0.9856474 * n + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g));
+  const Lp = norm(218.316 + 13.176396 * n);
+  const Mp = norm(134.963 + 13.064993 * n) * rad;
+  const D = norm(297.85 + 12.190749 * n) * rad;
+  const F = norm(93.272 + 13.06534 * n) * rad;
+  const moonLon = norm(Lp + 6.289 * Math.sin(Mp) + 1.274 * Math.sin(2 * D - Mp) + 0.658 * Math.sin(2 * D) + 0.214 * Math.sin(2 * Mp) - 0.186 * Math.sin(g) - 0.114 * Math.sin(2 * F));
+  return norm(moonLon - sunLon);
 }
-/* 潮名の境界 (2026-12採用): 釣り天気.jp 車力漁港の実表示60日分
-   (2026-12-01〜2027-01-29) から推定した境界に差し替え。
-   月齢は clMoonAge の20:00 JST基準。実表示60/60を再現する。
-   経緯: tide-name-align-report.md / tide-name-align-impl-report.md */
+function clSignedElong(ms) { return (clElongDeg(ms) + 180) % 360 - 180; }
+const clAgeCache = {};
+function clMoonAge(dateStr, timeStr) {
+  // 正午月齢版: timeStr は呼び出し互換のため残すが使わない (その日の正午JSTで固定)
+  if (dateStr == null) return null;
+  if (clAgeCache[dateStr] !== undefined) return clAgeCache[dateStr];
+  const p = String(dateStr).split("-").map(Number);
+  if (p.length !== 3 || p.some(isNaN)) return null;
+  const noon = Date.UTC(p[0], p[1] - 1, p[2], 3, 0, 0);
+  const step = 6 * 3600000;
+  let t = noon, s = clSignedElong(t), newMs = null;
+  for (let i = 0; i < 140; i++) {
+    const tp = t - step, sp = clSignedElong(tp);
+    if (sp < 0 && s >= 0) {
+      let lo = tp, hi = t;
+      for (let j = 0; j < 40; j++) { const mid = (lo + hi) / 2; if (clSignedElong(mid) < 0) lo = mid; else hi = mid; }
+      newMs = (lo + hi) / 2;
+      break;
+    }
+    t = tp; s = sp;
+  }
+  const age = newMs === null ? 0 : (noon - newMs) / 86400000;
+  clAgeCache[dateStr] = age;
+  return age;
+}
+const CL_TIDE_NAME_BANDS = [[0, "大潮"], [3, "中潮"], [6, "小潮"], [8, "長潮"], [9, "若潮"], [10, "中潮"], [14, "大潮"], [18, "中潮"], [21, "小潮"], [23, "長潮"], [24, "若潮"], [25, "中潮"], [29, "大潮"]];
 function clTideName(age) {
   if (age == null) return null;
-  const a = age % CL_SYNODIC;
-  if (a < 1.75 || a >= 27.28) return "大潮";
-  if (a < 5.75) return "中潮";
-  if (a < 8.75) return "小潮";
-  if (a < 9.75) return "長潮";
-  if (a < 10.75) return "若潮";
-  if (a < 12.75) return "中潮";
-  if (a < 16.75) return "大潮";
-  if (a < 20.75) return "中潮";
-  if (a < 23.28) return "小潮";
-  if (a < 24.28) return "長潮";
-  if (a < 25.28) return "若潮";
-  return "中潮";
+  const f = Math.floor(age);
+  let name = CL_TIDE_NAME_BANDS[CL_TIDE_NAME_BANDS.length - 1][1];
+  for (const band of CL_TIDE_NAME_BANDS) { if (f >= band[0]) name = band[1]; }
+  return name;
 }
 function clMoonBand(age) {
   if (age == null) return null;
