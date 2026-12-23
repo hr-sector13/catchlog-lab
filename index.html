@@ -2159,7 +2159,7 @@ function openForm(c) {
   const classOpts = [["", "未分類"], ["flat", "フラット狙い"], ["other", "その他"], ["soge", "ソゲ"], ["blank", "ボウズ"], ["scouting", "下見"], ["notgone", "行かなかった"]];
   el.innerHTML =
     '<h2 data-reg="' + (c ? "Edit Record" : "New Record") + '">' + (c ? "記録を直す" : "釣果を記録する") + "</h2>" +
-    '<p class="form-note">魚種を選んで保存すると、その日の海況（波・うねり・水温・風・気圧）と月齢・潮名が自動で付きます。潮相・満干潮は計算モデルが異なるためWEB版では空欄になります。場所は任意です。</p>' +
+    '<p class="form-note">魚種を選んで保存すると、その日の海況（波・うねり・水温・風・気圧）と月齢・潮名が自動で付きます。潮相・満干潮は記録には付きません。「現在の海況」で確認できます。場所は任意です。</p>' +
     '<div class="card">' +
     '<div class="row"><div class="field"><label>日付</label><input type="date" id="fDate" value="' + (c ? c.catch_date : todayJST()) + '"></div>' +
     '<div class="field"><label>時刻（任意）</label><input type="time" id="fTime" value="' + (c && c.catch_time ? fmtT(c.catch_time) : "") + '"></div></div>' +
@@ -2846,7 +2846,7 @@ function renderSettings() {
   html += '<section><h3 data-reg="About">このアプリについて</h3><div class="card"><p class="note">' +
     "記録はSupabaseに保存され、スペース版CATCHLOGとデータを共有しています。表示設定の一部はサーバーに保存され、端末を変えても引き継がれます（この端末だけの設定は端末に保存）。<br>" +
     "釣果 " + DATA.catches.length + "件／簡易カウント " + DATA.simple.length + "件／釣行日分類 " + DATA.classes.length + "日／海況キャッシュ " + DATA.daySea.length + "日分。<br>" +
-    "※ スペース版にあるロガー（釣行記録の自動取り込み）との連携は、スペース側の仕組みを使うためWEB版にはありません。潮相・満干潮は計算モデルが読み取れないため、WEB版で付けた記録では空欄になります。</p></div></section>";
+    "※ スペース版にあるロガー（釣行記録の自動取り込み）との連携は、スペース側の仕組みを使うためWEB版にはありません。潮相・満干潮は、WEB版で付けた記録には付きません。「現在の海況」カードで表示しています。</p></div></section>";
   el.innerHTML = html;
   const on = (id, fn) => { const e = $(id); if (e) e.addEventListener("change", () => fn(e.checked)); };
   on("swField", async (v) => { await setPref("field-mode", v ? ["on"] : []); applyFieldMode(); });
