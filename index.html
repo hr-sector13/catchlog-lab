@@ -2304,7 +2304,7 @@ function renderCalendar() {
     cells += '<div class="cal-cell ' + clsName + (showCatch ? " has-catch" : "") + (date === today ? " today" : "") + '"' + (showCatch ? ' data-day="' + date + '"' : "") + ">" +
       '<div><span class="dn">' + d + "</span>" + (ds && ds.tide_name ? '<span class="tide' + (ds.tide_name === "大潮" ? " big" : "") + '">' + ds.tide_name + "</span>" : "") + "</div>" +
       (ds ? '<div class="sea">' + (waveDisp != null ? '<span class="sc">波' + Number(waveDisp).toFixed(1) + "m</span>" : "") + (cwm != null ? ' <span class="sc cwm">CWM' + Number(cwm).toFixed(1) + "</span>" : "") + (windTxt ? "<br>" + windTxt : "") + (ds.water_temp_c != null ? '<br><span class="sc">水温</span> <span class="sc">' + Number(ds.water_temp_c).toFixed(1) + "℃</span>" : "") + "</div>" : "") +
-      (showCatch ? '<div><span class="pill">' + (flatFish > 0 ? flatFish : totalFish) + '匹</span></div><div class="sp-names">' + spNames + "</div>" : (label ? '<div class="day-label">' + label + "</div>" : "")) +
+      (showCatch ? (flatFish > 0 ? '<div><span class="pill">' + flatFish + '匹</span></div>' : "") + '<div class="sp-names">' + spNames + "</div>" : (label ? '<div class="day-label">' + label + "</div>" : "")) +
       "</div>";
   }
   el.innerHTML =
@@ -2314,7 +2314,7 @@ function renderCalendar() {
     '<details class="howto"><summary>カレンダーの見方</summary><div class="body">' +
     "・日付の下は、その日の潮名（大潮は金色）、波高、CWM（京都大学の波高データの日平均）、風向きと風速、水温です。波高はモデルの波高と風から補正した式（2026-12採用版）の値を表示しています。CWMは実測の日平均そのままです。<br>" +
     "・青い日は釣果があった日で、匹数と魚種が出ます。タップするとその日の日記だけを表示します。<br>" +
-    "・「ソゲ」「ワカシ」は、その魚だけだった日に無の位置に出ます。「無」は釣行して釣果がなかった日です。匹数はヒラメ・マゴチだけを数えています（ヒラメ・マゴチがいない日は、その日の合計です）。<br>" +
+    "・「ソゲ」「ワカシ」は、その魚だけだった日に無の位置に出ます。「無」は釣行して釣果がなかった日です。匹数はヒラメ・マゴチだけを数えています。<br>" +
     "・青い帯は時化（波高1.2m以上）の日、赤い帯は水温26℃以上の日です。両方に当てはまる日は斜めに2色になります。過去の日はCWMの日平均で時化を判定します。<br>" +
     "・海況は車力沖のモデル値で、現場の体感とはずれることがあります。</div></details>";
   const shift = (n) => { const t = new Date(Date.UTC(yy, mm - 1 + n, 1)); calYm = t.getUTCFullYear() + "-" + String(t.getUTCMonth() + 1).padStart(2, "0"); renderCalendar(); };
